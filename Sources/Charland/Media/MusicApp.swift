@@ -12,8 +12,11 @@ final class MusicApp {
     static let appleMusic = "com.apple.Music"
 
     /// Le app della musica che si propongono se sono installate. Le altre si scelgono con «Altra app…».
+    /// Da qui passa anche il testo delle canzoni (`LyricsService.isMusicApp`): un'app che non è nell'elenco, e non è
+    /// quella scelta, non ha il testo sul blocco schermo. Wavo (com.carpa.wavo) ha i suoi tempi e li pubblica al sistema.
     static let known = [appleMusic, "com.spotify.client", "com.tidal.desktop", "com.deezer.deezer-desktop",
-                        "com.amazon.music", "tv.plex.plexamp", "co.brushedtype.doppler-macos", "com.coppertino.Vox"]
+                        "com.amazon.music", "tv.plex.plexamp", "co.brushedtype.doppler-macos", "com.coppertino.Vox",
+                        "com.carpa.wavo"]
 
     var bundleID: String {
         didSet { UserDefaults.standard.set(bundleID, forKey: Self.key) }
