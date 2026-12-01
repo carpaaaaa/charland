@@ -49,7 +49,9 @@ struct ClipboardMenuView: View {
                 .allowsHitTesting(false)
             }
         }
+        .offset(y: shape.inset)
         .frame(width: shape.size.width, height: shape.size.height, alignment: .topLeading)
+        .opacity(shape.fade)
         .shadow(color: .black.opacity(0.2), radius: 14, y: 6)
         .environment(\.colorScheme, .dark)
     }

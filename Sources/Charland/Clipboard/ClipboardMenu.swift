@@ -24,6 +24,8 @@ enum ClipMetrics {
     static let previewMax: CGFloat = 440
     /// Aria attorno per l'ombra.
     static let margin: CGFloat = 34
+    /// Il pallino da cui nasce la goccia, nella farfalla: mezza larghezza.
+    static let seed: Double = 5
 
     static var maxHeight: CGFloat { header + CGFloat(maxRows) * row + divider + 2 * listPadding + footer }
 
@@ -56,13 +58,14 @@ struct ClipField: ScalarField {
     let panel: CGRect
     let panelRadius: Double
     let wallX: Double
+    /// Il centro del seme: un pallino nella farfalla, da cui la goccia nasce e dove rientra.
     let wallBottom: Double
     let blend: Double
 
     func value(x: Double, y: Double) -> Double {
         var d = SideSliderField.roundedBox(x - Double(panel.midX), y - Double(panel.midY), Double(panel.width) / 2,
                                            Double(panel.height) / 2, panelRadius)
-        let wall = SideSliderField.roundedBox(x - wallX, y - (wallBottom - 14), 16, 14, 12)
+        let wall = SideSliderField.roundedBox(x - wallX, y - wallBottom, ClipMetrics.seed, ClipMetrics.seed, ClipMetrics.seed)
         return Self.smoothMin(d, wall, blend)
     }
 
@@ -93,6 +96,11 @@ final class ClipMenuShape {
     /// 2026: «un classico fade smooth», non più la goccia che usciva dal fianco). Segue il bordo alto del menu.
     var previewFrame: CGRect = .zero
     var previewGlass = 0.0
+    /// Quanto la finestra sale sopra il bordo basso della barra dei menu, fino in cima allo schermo: la goccia nasce
+    /// dalla farfalla, dentro la barra, e non viene tagliata dal bordo (come il timer, che ha una finestra a tutto schermo).
+    var inset: CGFloat = 0
+    /// La goccia compare dal nulla sulla farfalla e ci rientra senza lasciare un pallino.
+    var fade = 1.0
 }
 
 /// Lo stato del menu che non cambia a ogni fotogramma.
@@ -185,6 +193,8 @@ final class ClipboardMenu {
     private var anchorX: CGFloat = 0
     private var finalX: CGFloat = 0
     private var previewX: CGFloat = 0
+    /// Il centro della farfalla sopra il bordo basso della barra (y verso il basso, quindi negativo).
+    private var barCenter: CGFloat = 13
     private var monitors: [Any] = []
     private var closedAt = Date.distantPast
     /// Spenta a mano: l'anteprima non torna da sola finché il menu non si riapre.
@@ -263,7 +273,10 @@ final class ClipboardMenu {
         let minX = max(f.minX, min(panelMinX, previewMinX) - ClipMetrics.margin)
         let maxX = min(f.maxX, max(panelMinX + w, previewMinX + p) + ClipMetrics.margin)
         let height = ClipMetrics.gap + max(ClipMetrics.maxHeight, ClipMetrics.previewMax) + ClipMetrics.margin
-        let frame = CGRect(x: minX, y: wallY - height, width: maxX - minX, height: height)
+        let inset = max(20, f.maxY - wallY)
+        let frame = CGRect(x: minX, y: wallY - height, width: maxX - minX, height: height + inset)
+        shape.inset = inset
+        barCenter = inset / 2
         anchorX = anchor - minX
         finalX = panelMinX - minX
         previewX = previewMinX - minX
@@ -396,6 +409,7 @@ final class ClipboardMenu {
         let size = CGSize(width: ClipMetrics.width + 2 * ClipMetrics.margin, height: ClipMetrics.maxHeight + ClipMetrics.margin)
         panel.setFrame(CGRect(x: screen.frame.minX - size.width - 100, y: screen.frame.minY, width: size.width, height: size.height), display: false)
         shape.size = size
+        shape.inset = 0
         finalX = ClipMetrics.margin
         anchorX = finalX + ClipMetrics.width / 2
         height.snap(to: Double(targetHeight()))
@@ -492,7 +506,7 @@ final class ClipboardMenu {
     private func pointerMoved(hover: Bool) {
         guard isOpen, let panel else { return }
         let mouse = NSEvent.mouseLocation
-        let origin = panel.frame.origin, h = panel.frame.height
+        let origin = panel.frame.origin, h = panel.frame.height - shape.inset
         func screenRect(_ r: CGRect) -> CGRect { CGRect(x: origin.x + r.minX, y: origin.y + h - r.maxY, width: r.width, height: r.height) }
         let overPanel = screenRect(shape.panel.insetBy(dx: -4, dy: -4)).contains(mouse)
         var inside = overPanel
@@ -518,7 +532,7 @@ final class ClipboardMenu {
             close(animated: true)
             return false
         }
-        let point = CGPoint(x: event.locationInWindow.x, y: panel.frame.height - event.locationInWindow.y)
+        let point = CGPoint(x: event.locationInWindow.x, y: panel.frame.height - shape.inset - event.locationInWindow.y)
         var inside = shape.panel.insetBy(dx: -2, dy: -2).contains(point)
         if shape.previewShown, shape.previewGlass > 0.05 { inside = inside || shape.previewFrame.contains(point) }
         if inside { return false }
@@ -529,7 +543,7 @@ final class ClipboardMenu {
     /// Dove sta ogni riga nella finestra (le righe pigre fuori vista se ne vanno da sole).
     private var rowFrames: [UUID: CGRect] = [:]
 
-    func rowFrame(_ id: UUID, _ rect: CGRect?) { rowFrames[id] = rect }
+    func rowFrame(_ id: UUID, _ rect: CGRect?) { rowFrames[id] = rect?.offsetBy(dx: 0, dy: -shape.inset) }
 
     // MARK: Tastiera
 
@@ -795,24 +809,23 @@ final class ClipboardMenu {
         let lag = ClipMetrics.grow(p) / max(0.12, growth.value)
         let volume = CGFloat(min(1.1, max(0.9, pow(lag, 0.4))))
         let t = CGFloat(max(-0.6, min(0.6, tremble.value)))
-        let width = max(30, ClipMetrics.lerp(30, w, k)) * volume * (1 + 0.012 * t)
-        let h = max(22, ClipMetrics.lerp(22, fullHeight, pow(max(0, k), 1.2))) * (1 - 0.018 * t)
-        var top = ClipMetrics.lerp(-6, ClipMetrics.gap, ClipMetrics.smooth(0.12, 0.92, p))
-        // Rientrando, quando ormai è una gocciolina, sale tutta dentro la barra (il bordo alto della finestra). Prima si
-        // fermava alla misura minima col bordo alto a −6: 16 punti restavano appesi sotto la farfalla.
+        // Nasce come un pallino nel centro della farfalla (dentro la barra) e ci rientra: niente più bordo della barra
+        // che taglia la goccia (carpa, 1 dicembre 2026: «l'animazione parta proprio dalla farfalla come il timer»).
+        let dot: CGFloat = 12
+        let width = max(dot, ClipMetrics.lerp(dot, w, k)) * volume * (1 + 0.012 * t)
+        let h = max(dot, ClipMetrics.lerp(dot, fullHeight, pow(max(0, k), 1.2))) * (1 - 0.018 * t)
+        let top = ClipMetrics.lerp(-barCenter - dot / 2, ClipMetrics.gap, ClipMetrics.smooth(0.12, 0.92, p))
         let closing = presence.target == 0
-        if closing {
-            let lift = 1 - ClipMetrics.smooth(0, 0.3, max(0, k))
-            top -= CGFloat(lift) * (top + h)
-        }
-        outOfSight = closing && top + h <= 0.5
+        // Rientrato nel pallino della farfalla: da qui in poi la coda delle molle non si vede più.
+        outOfSight = closing && k < 0.01 && p < 0.06
         let cx = ClipMetrics.lerp(anchorX, finalX + w / 2, ClipMetrics.smooth(0, 1, k))
         let panel = CGRect(x: cx - width / 2, y: top, width: width, height: h)
         let radius = min(Double(ClipMetrics.radius), Double(width) / 2, Double(h) / 2)
         let blend = ClipMetrics.blend(p)
-        let wallBottom = ClipMetrics.wallBottom(p)
+        // Il seme nella farfalla: spinge in giù come una goccia che preme, poi rientra.
+        let wallBottom = Double(-barCenter) + (ClipMetrics.wallBottom(p) + 2)
         // Il collo regge finché il raggio supera il doppio della distanza fra menu e barra; spezzandosi, il menu trema.
-        let attached = blend > 2 * (Double(top) - wallBottom)
+        let attached = blend > 2 * (Double(top) - (wallBottom + ClipMetrics.seed))
         if wasAttached, !attached, presence.target == 1 { tremble.velocity = -6 }
         wasAttached = attached
 
@@ -822,7 +835,7 @@ final class ClipboardMenu {
         let finalPreview = CGRect(x: previewX, y: ClipMetrics.gap, width: ClipMetrics.previewWidth, height: CGFloat(previewHeight.value))
 
         // A goccia ferma il contorno è un rettangolo arrotondato: si traccia il campo solo mentre c'è un collo.
-        let settled = blend == 0 && wallBottom <= -2
+        let settled = blend == 0 && ClipMetrics.wallBottom(p) <= -2
         var path = Path()
         if settled {
             path.addRoundedRect(in: panel, cornerSize: CGSize(width: radius, height: radius), style: .circular)
@@ -831,7 +844,7 @@ final class ClipboardMenu {
             let reach = blend * 0.25 + 3
             let minX = min(Double(panel.minX), Double(anchorX) - 16), maxX = max(Double(panel.maxX), Double(anchorX) + 16)
             let maxY = Double(panel.maxY)
-            for loop in tracer.trace(field, minX: minX - reach, minY: min(wallBottom - 30, Double(panel.minY)) - reach, maxX: maxX + reach, maxY: maxY + reach) {
+            for loop in tracer.trace(field, minX: minX - reach, minY: min(wallBottom - ClipMetrics.seed, Double(panel.minY)) - reach, maxX: maxX + reach, maxY: maxY + reach) {
                 guard let first = loop.first else { continue }
                 path.move(to: CGPoint(x: first.x, y: first.y))
                 for point in loop.dropFirst() { path.addLine(to: CGPoint(x: point.x, y: point.y)) }
@@ -839,6 +852,7 @@ final class ClipboardMenu {
             }
         }
         shape.outline = path
+        shape.fade = ClipMetrics.smooth(0, 0.1, p)
         shape.panel = CGRect(x: finalX, y: ClipMetrics.gap, width: w, height: fullHeight)
         shape.contentHeight = fullHeight
         shape.reveal = ClipMetrics.reveal(p)
@@ -891,6 +905,8 @@ final class ClipboardPanel: NSPanel {
 
     override var canBecomeKey: Bool { true }
     override var canBecomeMain: Bool { false }
+    /// La finestra sale fin sopra la barra dei menu: il sistema non deve riportarla sotto.
+    override func constrainFrameRect(_ frameRect: NSRect, to screen: NSScreen?) -> NSRect { frameRect }
 
     @objc func _hasActiveAppearanceIgnoringKeyFocus() -> Bool { true }
 
