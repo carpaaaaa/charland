@@ -57,14 +57,14 @@ final class TrayStore {
         return types.contains { dropTypes.contains($0) }
     }
 
-    /// Dove si scrivono i file promessi: `~/Library/Application Support/Charland/Vassoio`, una cartella per rilascio
+    /// Dove si scrivono i file promessi: `~/Library/Application Support/Charland/Vassoio`, una cartella per promessa
     /// (due messaggi con lo stesso oggetto non si sovrascrivono). Il file esce da qui quando esce dal vassoio.
     nonisolated static var receivedFolder: URL {
         FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
             .appendingPathComponent("Charland/Vassoio", isDirectory: true)
     }
 
-    /// Una cartella nuova e vuota per i file promessi di un rilascio.
+    /// Una cartella nuova e vuota per i file di una promessa.
     nonisolated static func newReceivedFolder() -> URL? {
         let folder = receivedFolder.appendingPathComponent(UUID().uuidString, isDirectory: true)
         do { try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true) } catch { return nil }
@@ -147,13 +147,17 @@ final class TrayStore {
         thumbnailRequested.remove(path)
     }
 
-    /// Un file che esce dal vassoio: se è una copia nostra (un file promesso), la copia si cancella con la sua cartella.
-    /// I file degli altri restano dove sono.
+    /// Un file che esce dal vassoio: se è una copia nostra (un file promesso), la copia si cancella, e la sua cartella
+    /// solo se resta vuota (una promessa può portare più file). I file degli altri restano dove sono.
     private func discard(_ path: String) {
         forget(path)
-        let folder = URL(fileURLWithPath: path).deletingLastPathComponent().standardizedFileURL
+        let file = URL(fileURLWithPath: path).standardizedFileURL
+        let folder = file.deletingLastPathComponent()
         guard folder.deletingLastPathComponent().path == Self.receivedFolder.standardizedFileURL.path else { return }
-        try? FileManager.default.removeItem(at: folder)
+        try? FileManager.default.removeItem(at: file)
+        if (try? FileManager.default.contentsOfDirectory(atPath: folder.path))?.isEmpty == true {
+            try? FileManager.default.removeItem(at: folder)
+        }
     }
 
     /// Le cartelle dei file promessi che nessuna scheda usa più (Charland chiusa a metà di un rilascio, o un file

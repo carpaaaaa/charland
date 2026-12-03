@@ -67,9 +67,10 @@ final class TrayDropTarget {
         }
         if zone != tray.zone { tray.zone = zone }
         guard zone != nil else { return [] }
-        // Il vassoio copia (o tiene un riferimento); una sorgente che non permette la copia si prende con `.generic`.
+        // Il vassoio copia (o tiene un riferimento); una sorgente che non permette la copia si prende con `.generic`. Mai
+        // `.move`: la sorgente cancellerebbe l'originale.
         let allowed = sender.draggingSourceOperationMask
-        return allowed.contains(.copy) ? .copy : allowed.contains(.generic) ? .generic : allowed.contains(.move) ? .move : []
+        return allowed.contains(.copy) ? .copy : allowed.contains(.generic) ? .generic : []
     }
 
     func exit() {
@@ -95,9 +96,13 @@ final class TrayDropTarget {
         let airdrop = TrayStore.shared.zone == .airdrop
         NSHapticFeedbackManager.defaultPerformer.perform(.levelChange, performanceTime: .now)
         if !promises.isEmpty {
-            Self.receive(promises) { received in
-                guard !received.isEmpty else { return }
-                if airdrop { TrayStore.shared.airDrop(received) } else { TrayStore.shared.add(received) }
+            if airdrop {
+                Self.receive(promises, each: nil) { received in
+                    if !received.isEmpty { TrayStore.shared.airDrop(received) }
+                }
+            } else {
+                // Nel vassoio ogni file entra appena arriva: non si sa prima quanti file porta una promessa.
+                Self.receive(promises, each: { TrayStore.shared.add([$0]) }, done: nil)
             }
         }
         if airdrop {
@@ -118,20 +123,24 @@ final class TrayDropTarget {
         return queue
     }()
 
-    /// Chiede a chi trascina di scrivere i file promessi in una cartella nuova, e consegna sul thread principale quelli
-    /// arrivati. Se qualcuno non arriva entro 30 secondi si consegnano quelli che ci sono. Fuori dal thread principale:
-    /// la risposta di ogni file arriva sulla coda `promiseQueue` (dichiarata dentro la classe, Swift la credeva del
-    /// thread principale e fermava l'app).
+    /// Chiede a chi trascina di scrivere i file promessi, ognuno nella sua cartella nuova (due messaggi con lo stesso
+    /// oggetto non si pestano), e consegna sul thread principale: `each` per ogni file appena arriva, `done` una volta
+    /// sola con tutti (una risposta per promessa, o quello che c'è dopo 30 secondi). Fuori dal thread principale: la
+    /// risposta di ogni file arriva sulla coda `promiseQueue` (dichiarata dentro la classe, Swift la credeva del thread
+    /// principale e fermava l'app).
     nonisolated private static func receive(_ promises: [NSFilePromiseReceiver],
-                                            done: @escaping @Sendable @MainActor ([URL]) -> Void) {
-        guard let folder = TrayStore.newReceivedFolder() else { return }
-        let expected = promises.reduce(0) { $0 + max(1, $1.fileNames.count) }
-        let collector = URLCollector(expected: expected) { urls in
+                                            each: (@Sendable @MainActor (URL) -> Void)?,
+                                            done: (@Sendable @MainActor ([URL]) -> Void)?) {
+        let collector = URLCollector(expected: promises.count) { urls in
+            guard let done else { return }
             DispatchQueue.main.async { MainActor.assumeIsolated { done(urls) } }
         }
         for promise in promises {
+            guard let folder = TrayStore.newReceivedFolder() else { collector.add(nil); continue }
             promise.receivePromisedFiles(atDestination: folder, options: [:], operationQueue: promiseQueue) { @Sendable url, error in
-                collector.add(error == nil ? url : nil)
+                let received = error == nil ? url : nil
+                if let received, let each { DispatchQueue.main.async { MainActor.assumeIsolated { each(received) } } }
+                collector.add(received)
             }
         }
         // Le promesse restano vive finché i file arrivano, non solo per la durata del rilascio.
