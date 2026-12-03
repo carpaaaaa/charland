@@ -70,7 +70,7 @@ final class PointerTracker {
         if fileDrag { return true }
         guard NSEvent.pressedMouseButtons & 1 != 0 else { return false }
         let board = NSPasteboard(name: .drag)
-        guard board.changeCount != dragChangeCount, board.types?.contains(.fileURL) == true else { return false }
+        guard board.changeCount != dragChangeCount, TrayStore.carriesFiles(board.types) else { return false }
         fileDrag = true
         return true
     }

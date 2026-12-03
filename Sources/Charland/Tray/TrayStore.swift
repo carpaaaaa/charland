@@ -3,7 +3,8 @@ import QuickLookThumbnailing
 import SwiftUI
 import UniformTypeIdentifiers
 
-/// Un file nel vassoio. Il vassoio tiene un riferimento al file, non una copia.
+/// Un file nel vassoio. Il vassoio tiene un riferimento al file, non una copia: fanno eccezione i file che arrivano
+/// come «promessa» (un messaggio o un allegato trascinato da Mail), scritti da chi li trascina in `TrayStore.receivedFolder`.
 struct TrayItem: Identifiable, Equatable, Codable {
     var id = UUID()
     var path: String
@@ -43,6 +44,32 @@ final class TrayStore {
     @ObservationIgnored var airdropRect: CGRect = .zero
 
     static let maxItems = 12
+
+    /// Quello che il vassoio sa ricevere: file veri e file promessi. Mail (messaggi e allegati), e altre app di posta,
+    /// non mettono negli appunti del trascinamento l'indirizzo di un file ma la promessa di scriverlo dove gli si dice:
+    /// col solo `.fileURL` la zona del vassoio non si apriva nemmeno e il rilascio veniva rifiutato.
+    nonisolated static let dropTypes: [NSPasteboard.PasteboardType] =
+        [.fileURL] + NSFilePromiseReceiver.readableDraggedTypes.map { NSPasteboard.PasteboardType($0) }
+
+    /// Gli appunti di un trascinamento portano file (veri o promessi)?
+    nonisolated static func carriesFiles(_ types: [NSPasteboard.PasteboardType]?) -> Bool {
+        guard let types else { return false }
+        return types.contains { dropTypes.contains($0) }
+    }
+
+    /// Dove si scrivono i file promessi: `~/Library/Application Support/Charland/Vassoio`, una cartella per rilascio
+    /// (due messaggi con lo stesso oggetto non si sovrascrivono). Il file esce da qui quando esce dal vassoio.
+    nonisolated static var receivedFolder: URL {
+        FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("Charland/Vassoio", isDirectory: true)
+    }
+
+    /// Una cartella nuova e vuota per i file promessi di un rilascio.
+    nonisolated static func newReceivedFolder() -> URL? {
+        let folder = receivedFolder.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        do { try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true) } catch { return nil }
+        return folder
+    }
     /// Dopo quanti giorni escono le schede non fissate: 1, 3 (di serie) o 7; 0 = mai (Impostazioni › Vassoio).
     var lifetimeDays: Int {
         didSet {
@@ -68,6 +95,7 @@ final class TrayStore {
             items = saved
         }
         prune()
+        removeOrphans()
         ready = true
     }
 
@@ -86,14 +114,14 @@ final class TrayStore {
         // Oltre il limite escono le schede più vecchie non fissate. I fissati non contano: prima, con dodici fissati, il
         // file appena lasciato era l'unico non fissato e usciva subito, senza dire niente.
         while items.filter({ !$0.pinned }).count > Self.maxItems, let index = items.lastIndex(where: { !$0.pinned }) {
-            forget(items[index].path)
+            discard(items[index].path)
             items.remove(at: index)
         }
         save()
     }
 
     func remove(_ item: TrayItem) {
-        forget(item.path)
+        discard(item.path)
         items.removeAll { $0.id == item.id }
         save()
     }
@@ -106,7 +134,7 @@ final class TrayStore {
     }
 
     func clear() {
-        for item in items where !item.pinned { forget(item.path) }
+        for item in items where !item.pinned { discard(item.path) }
         items.removeAll { !$0.pinned }
         save()
     }
@@ -117,6 +145,28 @@ final class TrayStore {
         icons[path] = nil
         thumbnails[path] = nil
         thumbnailRequested.remove(path)
+    }
+
+    /// Un file che esce dal vassoio: se è una copia nostra (un file promesso), la copia si cancella con la sua cartella.
+    /// I file degli altri restano dove sono.
+    private func discard(_ path: String) {
+        forget(path)
+        let folder = URL(fileURLWithPath: path).deletingLastPathComponent().standardizedFileURL
+        guard folder.deletingLastPathComponent().path == Self.receivedFolder.standardizedFileURL.path else { return }
+        try? FileManager.default.removeItem(at: folder)
+    }
+
+    /// Le cartelle dei file promessi che nessuna scheda usa più (Charland chiusa a metà di un rilascio, o un file
+    /// arrivato quando il vassoio era già pieno di fissati).
+    private func removeOrphans() {
+        let base = Self.receivedFolder.standardizedFileURL
+        let used = Set(items.map { URL(fileURLWithPath: $0.path).deletingLastPathComponent().standardizedFileURL.path })
+        let folders = (try? FileManager.default.contentsOfDirectory(at: base, includingPropertiesForKeys: nil)) ?? []
+        for folder in folders where !used.contains(folder.standardizedFileURL.path) {
+            // appena creata: un rilascio può essere in corso
+            let created = (try? folder.resourceValues(forKeys: [.creationDateKey]))?.creationDate ?? .distantPast
+            if Date().timeIntervalSince(created) > 600 { try? FileManager.default.removeItem(at: folder) }
+        }
     }
 
     /// Il file sta su un disco che adesso non è collegato (`/Volumes/<disco>/…` senza il suo disco).
@@ -136,7 +186,7 @@ final class TrayStore {
             let missing = !FileManager.default.fileExists(atPath: item.path) && !(item.pinned && Self.volumeMissing(item.path))
             let old = lifetimeDays > 0 && now.timeIntervalSince(item.added) > Double(lifetimeDays) * 24 * 3600
             let gone = missing || (!item.pinned && old)
-            if gone { forget(item.path) }
+            if gone { discard(item.path) }
             return gone
         }
         if items.count != before { save() }

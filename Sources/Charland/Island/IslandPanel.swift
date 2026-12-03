@@ -39,7 +39,7 @@ final class IslandPanel: NSPanel {
     /// Chi risponde ai file trascinati sopra l'isola (solo la finestra dell'isola ne ha uno).
     var dropTarget: TrayDropTarget? {
         didSet {
-            if dropTarget != nil { registerForDraggedTypes([.fileURL]) } else { unregisterDraggedTypes() }
+            if dropTarget != nil { registerForDraggedTypes(TrayStore.dropTypes) } else { unregisterDraggedTypes() }
         }
     }
 

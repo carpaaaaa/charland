@@ -66,7 +66,10 @@ final class TrayDropTarget {
             zone = tray.airdropRect.contains(CGPoint(x: p.x, y: window.frame.height - p.y)) ? .airdrop : .tray
         }
         if zone != tray.zone { tray.zone = zone }
-        return zone == nil ? [] : .copy
+        guard zone != nil else { return [] }
+        // Il vassoio copia (o tiene un riferimento); una sorgente che non permette la copia si prende con `.generic`.
+        let allowed = sender.draggingSourceOperationMask
+        return allowed.contains(.copy) ? .copy : allowed.contains(.generic) ? .generic : allowed.contains(.move) ? .move : []
     }
 
     func exit() {
@@ -77,26 +80,63 @@ final class TrayDropTarget {
         TrayStore.shared.dropping && inside(sender, window: window)
     }
 
-    /// Gli indirizzi si leggono subito dagli appunti del trascinamento: niente caricamenti a pezzi.
+    /// Gli indirizzi dei file veri si leggono subito dagli appunti del trascinamento. I file promessi (Mail) li scrive chi
+    /// li trascina, quando glielo si chiede: arrivano un attimo dopo e si aggiungono allora.
     func perform(_ sender: NSDraggingInfo) -> Bool {
-        let urls = sender.draggingPasteboard.readObjects(forClasses: [NSURL.self],
-                                                         options: [.urlReadingFileURLsOnly: true]) as? [URL] ?? []
-        guard !urls.isEmpty else {
+        // Per ogni elemento la prima classe che riesce: l'indirizzo vero se c'è, se no la promessa.
+        let objects = sender.draggingPasteboard.readObjects(forClasses: [NSURL.self, NSFilePromiseReceiver.self],
+                                                            options: [.urlReadingFileURLsOnly: true]) ?? []
+        let urls = objects.compactMap { $0 as? URL }
+        let promises = objects.compactMap { $0 as? NSFilePromiseReceiver }
+        guard !urls.isEmpty || !promises.isEmpty else {
             model.onDrop(false)
             return false
         }
-        if TrayStore.shared.zone == .airdrop {
+        let airdrop = TrayStore.shared.zone == .airdrop
+        NSHapticFeedbackManager.defaultPerformer.perform(.levelChange, performanceTime: .now)
+        if !promises.isEmpty {
+            Self.receive(promises) { received in
+                guard !received.isEmpty else { return }
+                if airdrop { TrayStore.shared.airDrop(received) } else { TrayStore.shared.add(received) }
+            }
+        }
+        if airdrop {
             // Dritto ad AirDrop: nel vassoio non entra e l'isola si chiude. La finestra di AirDrop si apre appena finito il
             // trascinamento (aprirla dentro la consegna del file la faceva aspettare il sistema).
-            NSHapticFeedbackManager.defaultPerformer.perform(.levelChange, performanceTime: .now)
             model.onDrop(false)
-            DispatchQueue.main.async { MainActor.assumeIsolated { TrayStore.shared.airDrop(urls) } }
+            if !urls.isEmpty { DispatchQueue.main.async { MainActor.assumeIsolated { TrayStore.shared.airDrop(urls) } } }
             return true
         }
-        TrayStore.shared.add(urls)
-        NSHapticFeedbackManager.defaultPerformer.perform(.levelChange, performanceTime: .now)
+        if !urls.isEmpty { TrayStore.shared.add(urls) }
         model.onDrop(true)
         return true
+    }
+
+    nonisolated private static let promiseQueue: OperationQueue = {
+        let queue = OperationQueue()
+        queue.qualityOfService = .userInitiated
+        return queue
+    }()
+
+    /// Chiede a chi trascina di scrivere i file promessi in una cartella nuova, e consegna sul thread principale quelli
+    /// arrivati. Se qualcuno non arriva entro 30 secondi si consegnano quelli che ci sono. Fuori dal thread principale:
+    /// la risposta di ogni file arriva sulla coda `promiseQueue` (dichiarata dentro la classe, Swift la credeva del
+    /// thread principale e fermava l'app).
+    nonisolated private static func receive(_ promises: [NSFilePromiseReceiver],
+                                            done: @escaping @Sendable @MainActor ([URL]) -> Void) {
+        guard let folder = TrayStore.newReceivedFolder() else { return }
+        let expected = promises.reduce(0) { $0 + max(1, $1.fileNames.count) }
+        let collector = URLCollector(expected: expected) { urls in
+            DispatchQueue.main.async { MainActor.assumeIsolated { done(urls) } }
+        }
+        for promise in promises {
+            promise.receivePromisedFiles(atDestination: folder, options: [:], operationQueue: promiseQueue) { @Sendable url, error in
+                collector.add(error == nil ? url : nil)
+            }
+        }
+        // Le promesse restano vive finché i file arrivano, non solo per la durata del rilascio.
+        collector.keepAlive = promises
+        DispatchQueue.main.asyncAfter(deadline: .now() + 30) { collector.finish() }
     }
 }
 
@@ -106,6 +146,8 @@ final class URLCollector: @unchecked Sendable {
     private var urls: [URL] = []
     private var remaining: Int
     private let done: @Sendable ([URL]) -> Void
+    /// Quello che deve restare vivo finché i file arrivano (le promesse del trascinamento).
+    var keepAlive: Any?
 
     init(expected: Int, done: @escaping @Sendable ([URL]) -> Void) {
         remaining = expected
@@ -120,6 +162,16 @@ final class URLCollector: @unchecked Sendable {
         let result = urls
         lock.unlock()
         if finished { done(result) }
+    }
+
+    /// Consegna quello che c'è, se non è già stato consegnato (i file che arrivano dopo si perdono).
+    func finish() {
+        lock.lock()
+        let pending = remaining > 0
+        remaining = 0
+        let result = urls
+        lock.unlock()
+        if pending { done(result) }
     }
 }
 
