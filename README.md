@@ -37,6 +37,12 @@ Download the latest `Charland.dmg` from [Releases](https://github.com/carpaaaaa/
 [website](https://charland.charstudio.app), open it and drag Charland to Applications. It is signed and notarized, and
 it updates itself.
 
+Or with [Homebrew](https://brew.sh):
+
+```sh
+brew install --cask char-studio/tap/charland
+```
+
 Requires a Mac with Apple silicon and macOS 26 or later. The speech model is downloaded the first time you turn on
 dictation.
 
