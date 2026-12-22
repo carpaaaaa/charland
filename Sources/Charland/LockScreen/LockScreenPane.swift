@@ -4,6 +4,7 @@ import SwiftUI
 struct LockScreenPane: View {
     @Bindable private var features = Features.shared
     @Bindable private var lock = LockSettings.shared
+    private var depth = LockDepth.shared
 
     private static let slotTitles: [LocalizedStringKey] = ["Primo posto", "Secondo posto", "Terzo posto", "Quarto posto"]
 
@@ -12,7 +13,31 @@ struct LockScreenPane: View {
             Section {
                 Toggle("Charland sul blocco schermo", isOn: $features.lockScreen)
             } footer: {
-                Text("A schermo bloccato Charland mostra quattro segni sotto l'orologio e, con la musica, un lettore al centro. Non tocca l'orologio né l'accesso di macOS.")
+                Text("A schermo bloccato Charland mostra quattro segni sotto l'orologio e, con la musica, un lettore al centro. Non tocca l'accesso di macOS, e l'orologio solo se accendi l'effetto profondità o l'orologio espandibile.")
+            }
+
+            Section {
+                Toggle(isOn: $lock.depthEffect) {
+                    Text("Effetto profondità")
+                    Text("Il soggetto dello sfondo passa davanti alle cifre dell'ora, come su iPhone.")
+                }
+                Toggle(isOn: $lock.clockTall) {
+                    Text("Orologio espandibile")
+                    Text("Le cifre si allungano verso il basso, come l'ora di iOS 26: nell'anteprima trascina il bordo sotto dell'ora o la maniglia nell'angolo.")
+                }
+                // con un carattere che non si allunga non si accende (spento si può sempre)
+                .disabled(!LockClockFace.canStretch && !lock.clockTall)
+                if lock.depthEffect || lock.clockTall {
+                    LockDepthStatusView()
+                }
+                if lock.clockTall, LockClockFace.canStretch {
+                    // senza scena (sfondo in preparazione o che non va) restano, spenti: niente salti quando arriva
+                    LockClockHeightControls().disabled(depth.scene == nil)
+                }
+            } header: {
+                Text("Orologio")
+            } footer: {
+                Text("Charland disegna l'ora al posto di quella di macOS, nello stesso vetro, sullo schermo principale. Il soggetto lo stacca il Mac, con lo stesso strumento di «Copia soggetto» nelle Foto: lo sfondo non esce dal Mac. Funziona con uno sfondo fermo messo a riempire lo schermo.")
             }
 
             Section {
@@ -50,7 +75,7 @@ struct LockScreenPane: View {
             } header: {
                 Text("Musica")
             } footer: {
-                Text("Bloccando il Mac mentre la musica suona lo schermo resta acceso, finché suona; in pausa e senza musica si spegne come sempre. Premi la foto del lettore per aprire la copertina: foto grande e testo che si illumina parola per parola. Per cercare il testo Charland manda titolo, artista e durata del brano a lrclib.net e, se lì mancano i tempi delle parole, a lrc.red, solo per le app di musica; in Constellation e Dynamic, quando cambia brano a schermo bloccato, manda titolo, artista e la regione del Mac anche ad Apple (itunes.apple.com) per avere la copertina grande. Al primo tasto la copertina si richiude e torna il campo della password.")
+                Text("Bloccando il Mac mentre la musica suona lo schermo resta acceso, finché suona; in pausa e senza musica si spegne come sempre. Premi la foto del lettore per aprire la copertina: foto grande e testo che si illumina parola per parola. Per cercare il testo Charland manda titolo, artista e durata del brano a lrclib.net e, se lì mancano i tempi delle parole, a lrc.red, solo per le app di musica; in Constellation, Dynamic e Code, quando cambia brano a schermo bloccato, manda titolo, artista e la regione del Mac anche ad Apple (itunes.apple.com) per avere la copertina grande. Al primo tasto la copertina si richiude e torna il campo della password.")
             }
 
             Section {
@@ -76,7 +101,7 @@ struct LockScreenPane: View {
             } header: {
                 Text("Copertina aperta")
             } footer: {
-                Text("Simple è la copertina come nell'app Musica, col testo in colonna. In Constellation la copertina prende tutto lo schermo e la canzone ci disegna sopra una costellazione per strofa: ogni parola è una stella e le più importanti sono più grandi. Dynamic monta la canzone come un edit: ogni verso è un'inquadratura nuova della copertina e le parole arrivano una alla volta, con un colpo su quelle che contano. Sotto la foto c'è il tasto del testo: lo accendi o lo spegni quando vuoi.")
+                Text("Simple è la copertina come nell'app Musica, col testo in colonna. In Constellation la copertina prende tutto lo schermo e la canzone ci disegna sopra una costellazione per strofa: ogni parola è una stella e le più importanti sono più grandi. Dynamic monta la canzone come un edit: ogni verso è un'inquadratura nuova della copertina e le parole arrivano una alla volta, con un colpo su quelle che contano. In Code la copertina diventa un editor di notte e la canzone si scrive da sola come codice, lettera per lettera mentre la si canta. Sotto la foto c'è il tasto del testo: lo accendi o lo spegni quando vuoi.")
             }
 
             Section {
@@ -86,6 +111,43 @@ struct LockScreenPane: View {
             }
         }
         .formStyle(.grouped)
+        .onAppear { LockDepth.shared.prepare() }
+    }
+}
+
+/// Sotto i due interruttori dell'orologio: l'anteprima del blocco con lo sfondo vero, o perché non si può.
+struct LockDepthStatusView: View {
+    private var depth = LockDepth.shared
+    @Bindable private var lock = LockSettings.shared
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            switch depth.status {
+            case .ready, .noSubject:
+                LockDepthPreview()
+                if depth.status == .noSubject, lock.depthEffect {
+                    Text("In questo sfondo il Mac non trova un soggetto da staccare: le cifre restano davanti.")
+                        .font(.callout).foregroundStyle(.secondary)
+                } else if lock.depthEffect, let scene = depth.scene, scene.subject != nil,
+                          !LockDepthPreview.snapshot(Date(), scene: scene).choice.front {
+                    Text("Così il soggetto coprirebbe troppo l'ora: resta dietro le cifre.")
+                        .font(.callout).foregroundStyle(.secondary)
+                }
+            case .working:
+                HStack { Spacer(); ProgressView().controlSize(.small); Spacer() }
+            case .noPhoto:
+                Text("Funziona con uno sfondo fermo: con quelli dinamici o aerei resta l'orologio di macOS.").font(.callout).foregroundStyle(.secondary)
+            case .notFilled:
+                Text("Funziona con lo sfondo messo a riempire lo schermo.").font(.callout).foregroundStyle(.secondary)
+            case .noClock:
+                Text("In Impostazioni di Sistema l'orologio grande del blocco schermo è spento: Charland non lo rimette.").font(.callout).foregroundStyle(.secondary)
+            case .off:
+                EmptyView()
+            }
+            if lock.clockTall, !LockClockFace.canStretch {
+                Text("Il carattere dell'orologio scelto in macOS non si allunga: resta della sua misura.").font(.callout).foregroundStyle(.secondary)
+            }
+        }
     }
 }
 

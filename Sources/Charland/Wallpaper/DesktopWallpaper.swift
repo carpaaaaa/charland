@@ -17,6 +17,11 @@ enum WallpaperStyle: String, CaseIterable, Identifiable, Sendable {
     }
 }
 
+/// Che cosa fa da sfondo: un'immagine dietro un vetro, o una scena ASCII che si muove.
+enum WallpaperKind: String, CaseIterable, Sendable {
+    case image, ascii
+}
+
 /// Tutto quello che cambia il disegno.
 struct WallpaperDraw: Hashable, Sendable {
     var style: WallpaperStyle
@@ -84,6 +89,11 @@ final class WallpaperSettings {
         static let style = "wallpaperStyle", lens = "wallpaperLens", fluted = "wallpaperFluted", plainGlow = "wallpaperPlainGlow"
         static let applied = "wallpaperApplied"
         static let savedFog = "wallpaperSavedFog", savedLens = "wallpaperSavedLens", savedFluted = "wallpaperSavedFluted"
+        static let kind = "wallpaperKind", asciiScene = "wallpaperAsciiScene", asciiEffect = "wallpaperAsciiEffect"
+        static let asciiSpace = "wallpaperAsciiSpace"
+        static let asciiPace = "wallpaperAsciiPace"
+        static let asciiProps = "wallpaperAsciiProps", asciiTint = "wallpaperAsciiTint"
+        static let asciiFigure = "wallpaperAsciiFigure"
     }
 
     /// Lo sfondo di Charland sulla scrivania. Spento di serie: lo sfondo è di chi usa il Mac.
@@ -94,7 +104,7 @@ final class WallpaperSettings {
             // Accendere o spegnere è un tentativo nuovo anche per gli altri spazi (revisione Sonnet).
             allDesktopsProblem = nil
             lastSettleFailure = .distantPast
-            if enabled { changed() } else { stopApplying(); runTransition { await $0.restore() } }
+            if enabled { changed() } else { syncAscii(); stopApplying(); runTransition { await $0.restore() } }
         }
     }
     /// Su tutte le scrivanie (gli spazi di Mission Control), non solo su quella dove sei (`AllSpaces`).
@@ -106,6 +116,9 @@ final class WallpaperSettings {
             allDesktopsProblem = nil
             lastSettleFailure = .distantPast
             guard enabled else { return }
+            // Spegnendo, il disegno resta solo dove sei: la finestra viva con lui.
+            if !allDesktops { markAsciiHome() }
+            syncAscii()
             if allDesktops {
                 // Il disegno dello spazio dove sei è già quello giusto: basta portarlo negli altri.
                 if !current.isEmpty, !isEditing, current.values.allSatisfy({ FileManager.default.fileExists(atPath: $0.path) }) {
@@ -124,6 +137,98 @@ final class WallpaperSettings {
             }
         }
     }
+    /// Immagine o scena ASCII.
+    var kind: WallpaperKind {
+        didSet {
+            guard kind != oldValue else { return }
+            UserDefaults.standard.set(kind.rawValue, forKey: Keys.kind)
+            changed()
+        }
+    }
+    /// La scena ASCII scelta.
+    var asciiScene: AsciiScene {
+        didSet {
+            guard asciiScene != oldValue else { return }
+            UserDefaults.standard.set(asciiScene.rawValue, forKey: Keys.asciiScene)
+            changed()
+        }
+    }
+    /// Che cosa fa il cursore passando sui segni. Non cambia l'immagine ferma data a macOS: solo lo sfondo vivo.
+    var asciiEffect: AsciiEffect {
+        didSet {
+            guard asciiEffect != oldValue else { return }
+            UserDefaults.standard.set(asciiEffect.rawValue, forKey: Keys.asciiEffect)
+            syncAscii()
+        }
+    }
+    /// Il colore degli effetti del cursore che fanno luce (carpa, 10 dicembre 2026: «puoi cambiare il colore della
+    /// modalità trail, ma anche delle altre»). Solo lo sfondo vivo, come l'effetto.
+    var asciiTint: AsciiTint {
+        didSet {
+            guard asciiTint != oldValue else { return }
+            UserDefaults.standard.set(asciiTint.rawValue, forKey: Keys.asciiTint)
+            syncAscii()
+        }
+    }
+    /// La velocità del samurai, come la posizione del cursore delle Impostazioni (da 0 a 1, di serie 0,5: la velocità
+    /// di sempre). Non cambia l'immagine ferma data a macOS: solo lo sfondo vivo.
+    var asciiPace: Double {
+        didSet {
+            guard asciiPace != oldValue else { return }
+            UserDefaults.standard.set(asciiPace, forKey: Keys.asciiPace)
+            syncAscii()
+        }
+    }
+    /// Che cosa spunta lungo la strada del samurai (carpa, 10 dicembre 2026: «la possibilità di spawn mentre cammina
+    /// di sakura trees o casette giapponesi»). Cambia anche l'immagine ferma: ci sono anche lì.
+    var asciiProps: AsciiProps {
+        didSet {
+            guard asciiProps != oldValue else { return }
+            UserDefaults.standard.set(asciiProps.rawValue, forKey: Keys.asciiProps)
+            changed()
+        }
+    }
+    /// Chi cammina nel campo: il samurai o la ragazza (carpa, 11 dicembre 2026: «facciamo che si possa modificare il
+    /// samurai»). Cambia anche l'immagine ferma.
+    var asciiFigure: AsciiFigure {
+        didSet {
+            guard asciiFigure != oldValue else { return }
+            UserDefaults.standard.set(asciiFigure.rawValue, forKey: Keys.asciiFigure)
+            changed()
+        }
+    }
+    /// Il moltiplicatore della velocità che arriva al motore.
+    var asciiPaceFactor: Double { AsciiRenderer.pace(fromSlider: asciiPace) }
+
+    /// Lo sfondo è una scena ASCII accesa.
+    private var asciiOn: Bool { enabled && kind == .ascii }
+
+    /// Mette, aggiorna o toglie la finestra viva della scena ASCII (`AsciiWallpaper`), secondo le impostazioni.
+    private func syncAscii() {
+        AsciiWallpaper.shared.apply(scene: asciiOn ? asciiScene : nil, figure: asciiFigure, effect: asciiEffect, pace: asciiPaceFactor,
+                                    props: asciiProps, tint: asciiTint, allSpaces: allDesktops,
+                                    here: asciiHere)
+    }
+
+    /// Con «Su tutte le scrivanie» spento il disegno sta in una scrivania sola, quella dove eri quando Charland l'ha
+    /// dato a macOS (`markAsciiHome`): la finestra viva vale solo lì. Senza saperlo (mai segnata, o il sistema non
+    /// dice dove sei) vale dove sei.
+    private var asciiHere: Bool {
+        guard !allDesktops, let now = ActiveSpace.current else { return true }
+        // A schermo intero la scrivania non c'è: la finestra nasce quando ci torni.
+        guard now.isDesktop else { return false }
+        guard let home = UserDefaults.standard.object(forKey: Keys.asciiSpace) as? Int else { return true }
+        return home == now.id
+    }
+
+    /// Il disegno sta per andare (o è appena andato) sulla scrivania dove sei: è lei quella della finestra viva.
+    private func markAsciiHome() {
+        // Solo una scrivania vera: con un'app a schermo intero davanti (uno schermo collegato mentre guardi un film)
+        // segnare quello spazio lascerebbe la scrivania senza finestra viva per sempre.
+        guard kind == .ascii, let now = ActiveSpace.current, now.isDesktop else { return }
+        UserDefaults.standard.set(now.id, forKey: Keys.asciiSpace)
+    }
+
     // Ogni regolazione ridisegna solo se cambia davvero (un campo numerico o una calamita riassegnano lo stesso valore).
     var style: WallpaperStyle { didSet { guard style != oldValue else { return }; UserDefaults.standard.set(style.rawValue, forKey: Keys.style); changed() } }
 
@@ -188,6 +293,13 @@ final class WallpaperSettings {
         fog = (Self.load(Keys.fog) as FogOptions?).flatMap { $0.isFinite ? $0 : nil } ?? FogOptions()
         clear = (Self.load(Keys.clear) as ClearArea?).flatMap { $0.isFinite ? $0.clamped : nil } ?? ClearArea()
         plainGlow = d.bool(forKey: Keys.plainGlow)
+        kind = d.string(forKey: Keys.kind).flatMap(WallpaperKind.init(rawValue:)) ?? .image
+        asciiScene = d.string(forKey: Keys.asciiScene).flatMap(AsciiScene.init(rawValue:)) ?? .samurai
+        asciiEffect = d.string(forKey: Keys.asciiEffect).flatMap(AsciiEffect.init(rawValue:)) ?? .wake
+        asciiPace = (d.object(forKey: Keys.asciiPace) as? Double).map { min(max($0, 0), 1) } ?? 0.5
+        asciiProps = d.string(forKey: Keys.asciiProps).flatMap(AsciiProps.init(rawValue:)) ?? .off
+        asciiTint = d.string(forKey: Keys.asciiTint).flatMap(AsciiTint.init(rawValue:)) ?? .standard
+        asciiFigure = d.string(forKey: Keys.asciiFigure).flatMap(AsciiFigure.init(rawValue:)) ?? .samurai
         lens = (Self.load(Keys.lens) as LensOptions?).flatMap { $0.isFinite ? $0 : nil } ?? LensOptions()
         fluted = (Self.load(Keys.fluted) as FlutedOptions?).flatMap { $0.isFinite ? $0 : nil } ?? FlutedOptions()
         savedFog = (Self.load(Keys.savedFog) as FogOptions?).flatMap { $0.isFinite ? $0 : nil }
@@ -217,6 +329,7 @@ final class WallpaperSettings {
             MainActor.assumeIsolated { WallpaperSettings.shared.spaceChanged() }
         }
         guard enabled else { return }
+        syncAscii()
         current = WallpaperFiles.latestDrawings()
         let saved = UserDefaults.standard.dictionary(forKey: Keys.settled) as? [String: String] ?? [:]
         settled = saved.compactMapValues { path in FileManager.default.fileExists(atPath: path) ? URL(fileURLWithPath: path) : nil }
@@ -234,6 +347,8 @@ final class WallpaperSettings {
     /// «linked»), si riscrivono tutti, al massimo una volta al minuto (carpa, 20 novembre 2026: «se attivo li rimette
     /// per tutti in automatico se era spuntato il toggle»).
     private func spaceChanged() {
+        // In una scrivania sola: la finestra viva nasce quando arrivi in quella del disegno.
+        if asciiOn, !allDesktops { syncAscii() }
         guard enabled, allDesktops, !isEditing, settleTask == nil, !settling, !current.isEmpty,
               Date().timeIntervalSince(lastSettleFailure) > 300, Date().timeIntervalSince(lastRepair) > 60,
               AllSpaces.needsRepair(files: current) else { return }
@@ -267,12 +382,28 @@ final class WallpaperSettings {
         d.image = 0
         // L'immagine predefinita ha un nome suo: cambiandola (il viola fino alla 1.2, la figura sul rosso dalla 1.3) chi
         // la usa riceve il disegno nuovo al primo avvio.
+        // Una scena ASCII ha la sua immagine ferma: cambia con la scena, non con i vetri.
+        // Il numero sale quando cambia il disegno della scena (3: samurai fitto e Nimbo nel vento, 10 dicembre;
+        // 4 solo per il samurai: il passo nuovo cambia la posa dell'immagine ferma; 5 il samurai fatto di caratteri
+        // veri, sera del 10 dicembre; 6 le case nuove, le lanterne gialle e le altre cose lungo la strada, 11 dicembre;
+        // 7 senza il cervo e le volpi, e la ragazza, 11 dicembre; 8 la notte «Brace»: profondità, luna a pozze, erba a
+        // chiazze, il bordo freddo e le braci del samurai, 11 dicembre). La ragazza e le cose lungo la strada si aggiungono
+        // in coda (col samurai e la strada spenta, il nome resta senza coda).
+        if kind == .ascii {
+            let version = asciiScene == .samurai ? 8 : 3
+            let figure = asciiScene == .samurai && asciiFigure != .samurai ? ":\(asciiFigure.rawValue)" : ""
+            let props = asciiScene == .samurai && asciiProps != .off ? ":\(asciiProps.rawValue)" : ""
+            return "ascii:\(asciiScene.rawValue):\(version)" + figure + props
+        }
         return String(describing: d) + "|" + (imageName ?? "predefinita:bagliore-1.6")
     }
 
     /// Un ritocco: si vede subito nello sfondo dal vivo; il file vero arriva quando ti fermi.
     private func changed() {
         guard enabled else { return }
+        // La scena ASCII vive in una finestra sua: qui sotto resta solo da dare a macOS la sua immagine ferma.
+        markAsciiHome()
+        syncAscii()
         liveDirty = true
         settleTask?.cancel()
         finalTask?.cancel()
@@ -292,7 +423,8 @@ final class WallpaperSettings {
 
     /// Un fotogramma dello sfondo dal vivo, a mezza risoluzione: segue il cursore (pochi centesimi di secondo).
     private func drawLive() async {
-        guard let source = await source() else { return }
+        // Lo sfondo dal vivo dei vetri sopra una scena ASCII la coprirebbe.
+        guard kind == .image, let source = await source() else { return }
         let draw = draw
         let screens = NSScreen.screens.map { screen in
             (id: WallpaperFiles.displayID(screen), scale: screen.backingScaleFactor,
@@ -324,8 +456,12 @@ final class WallpaperSettings {
             try? await Task.sleep(for: .milliseconds(300))
             guard let self, !Task.isCancelled, self.enabled, self.liveLoop == nil, !self.liveDirty else { return }
             await self.transition?.value
+            // Una scena ASCII: l'immagine ferma la disegna il suo motore, alla misura di ogni schermo.
+            let ascii = self.kind == .ascii ? await AsciiWallpaper.shared.stills(scene: self.asciiScene, figure: self.asciiFigure, props: self.asciiProps).mapValues(LiveImage.init) : [:]
+            guard !Task.isCancelled, self.enabled, self.liveLoop == nil, !self.liveDirty else { return }
             // Immagine illeggibile (file sparito): niente sfondo dal vivo lasciato sopra.
-            guard let source = await self.source() else { self.finalTask = nil; WallpaperLiveLayer.shared.hide(); return }
+            let source = self.kind == .image ? await self.source() : nil
+            guard source != nil || !ascii.isEmpty else { self.finalTask = nil; WallpaperLiveLayer.shared.hide(); return }
             let draw = self.draw
             let screens = NSScreen.screens.map { screen in
                 (id: WallpaperFiles.displayID(screen), scale: screen.backingScaleFactor,
@@ -335,7 +471,8 @@ final class WallpaperSettings {
             let made = await Task.detached(priority: .userInitiated) { () -> [String: (url: URL, image: LiveImage)] in
                 var out: [String: (url: URL, image: LiveImage)] = [:]
                 for screen in screens {
-                    guard let image = WallpaperRenderer.render(source, draw, canvas: screen.size, scale: screen.scale),
+                    let ready = ascii[screen.id]?.image
+                    guard let image = ready ?? source.flatMap({ WallpaperRenderer.render($0, draw, canvas: screen.size, scale: screen.scale) }),
                           let url = WallpaperFiles.write(image, name: "favo-\(screen.id.prefix(8))-\(stamp)") else { continue }
                     out[screen.id] = (url, LiveImage(image: image))
                 }
@@ -353,6 +490,12 @@ final class WallpaperSettings {
             if WallpaperLiveLayer.shared.isShown { WallpaperLiveLayer.shared.show(made.mapValues(\.image.image)) }
             let given = self.giveToMacOS(made.mapValues(\.url))
             UserDefaults.standard.set(self.appliedKey, forKey: Keys.applied)
+            if self.kind == .ascii {
+                // Il disegno è andato sulla scrivania dove sei adesso; la scena viva resta davanti alla sua immagine ferma.
+                self.markAsciiHome()
+                self.syncAscii()
+                AsciiWallpaper.shared.raise()
+            }
             // La dissolvenza di macOS sotto lo sfondo dal vivo, poi via.
             try? await Task.sleep(for: .seconds(1.2))
             guard !Task.isCancelled, self.liveLoop == nil, !self.liveDirty else { return }
@@ -663,9 +806,13 @@ final class WallpaperSettings {
 
     @discardableResult
     private static func show(_ url: URL, on screen: NSScreen) -> Bool {
-        (try? NSWorkspace.shared.setDesktopImageURL(url, for: screen, options: [
+        let shown = (try? NSWorkspace.shared.setDesktopImageURL(url, for: screen, options: [
             .imageScaling: NSImageScaling.scaleProportionallyUpOrDown.rawValue, .allowClipping: true,
         ])) != nil
+        // lo sfondo nuovo anche per l'effetto profondità del blocco, prima di bloccare (se serve: senza l'effetto e
+        // l'orologio espandibile `prepare` non fa niente)
+        if shown { Task { @MainActor in LockDepth.shared.prepareSoon() } }
+        return shown
     }
 
     /// La tenda sopra lo sfondo mentre WallpaperAgent riparte (`during`), poi `after` sotto la tenda, poi la tenda
@@ -683,6 +830,8 @@ final class WallpaperSettings {
         // finestra in più che nasce sopra l'immagine, a rischio di un fotogramma vuoto.
         let curtain = WallpaperLiveLayer.shared.isShown ? WallpaperCurtain() : await WallpaperCurtain.make(showing: files)
         curtain.show()
+        // La scena ASCII resta davanti alla tenda (stesso livello): continua a muoversi e copre lei il grigio.
+        AsciiWallpaper.shared.raise()
         // Un paio di fotogrammi perché la tenda sia davvero a schermo prima del grigio.
         try? await Task.sleep(for: .milliseconds(50))
         guard await during() else {

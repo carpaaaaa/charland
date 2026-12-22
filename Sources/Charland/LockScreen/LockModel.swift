@@ -89,7 +89,30 @@ final class LockSettings {
         theme != .easy && !lyricsChoiceMade ? true : opensWithLyrics
     }
 
+    /// Il soggetto dello sfondo passa davanti alle cifre dell'orologio, come su iPhone (carpa, 21 dicembre 2026:
+    /// «come su iPhone i wallpaper possano avere il depth effect»). Spento di serie: Charland copre l'orologio di
+    /// macOS con il suo, e chi installa l'app non se lo aspetta. Vedi `LockDepth`.
+    var depthEffect: Bool { didSet { UserDefaults.standard.set(depthEffect, forKey: "lockDepthEffect"); LockDepth.shared.settingsChanged() } }
+    /// Le cifre dell'orologio si allungano verso il basso, come l'ora di iOS 26 («il numero dell'orologio sia espandibile»).
+    var clockTall: Bool { didSet { UserDefaults.standard.set(clockTall, forKey: "lockClockTall"); LockDepth.shared.settingsChanged() } }
+    /// L'altezza la sceglie Charland: le cifre scendono finché il soggetto non comincia a coprirle.
+    var clockAuto: Bool { didSet { if Self.persists { UserDefaults.standard.set(clockAuto, forKey: "lockClockAuto") }; LockDepth.shared.choiceChanged() } }
+    /// L'altezza scelta a mano. Da 0 (le cifre di macOS) a 1 (fin dove ci stanno, `LockDepth.manualHeight`). Chiave nuova dal 21 dicembre 2026:
+    /// prima il numero voleva dire un'altra cosa (da 100 a 500), quello vecchio resta e non si legge più.
+    var clockHeight: Double {
+        didSet {
+            // tirando oltre il fondo della corsa arriva lo stesso numero a ogni passo
+            guard clockHeight != oldValue else { return }
+            if Self.persists { UserDefaults.standard.set(clockHeight, forKey: "lockClockReach") }
+            LockDepth.shared.choiceChanged()
+        }
+    }
+
     static let defaultSlots: [LockSignKind] = [.weather, .claude, .agenda, .battery]
+
+    /// Per le prove che toccano l'editor (`--prova-maniglia`): altezza e automatica cambiano solo in memoria. La build di
+    /// prova divide le impostazioni con l'app vera di chi la usa.
+    static var persists = true
 
     private init() {
         let d = UserDefaults.standard
@@ -108,6 +131,11 @@ final class LockSettings {
         spacePlays = d.object(forKey: "lockSpacePlays") as? Bool ?? true
         // `bool(forKey:)` legge anche «NO» passato da riga di comando (`-lockEdge NO`, per le prove)
         edge = d.object(forKey: "lockEdge") == nil ? true : d.bool(forKey: "lockEdge")
+        depthEffect = d.object(forKey: "lockDepthEffect") == nil ? false : d.bool(forKey: "lockDepthEffect")
+        clockTall = d.object(forKey: "lockClockTall") == nil ? false : d.bool(forKey: "lockClockTall")
+        clockAuto = d.object(forKey: "lockClockAuto") == nil ? true : d.bool(forKey: "lockClockAuto")
+        // `double(forKey:)` legge anche i numeri passati da riga di comando (`-lockClockReach 0.6`, per le prove)
+        clockHeight = d.object(forKey: "lockClockReach") == nil ? 1 : min(1, max(0, d.double(forKey: "lockClockReach")))
     }
 }
 
@@ -212,6 +240,11 @@ final class LockModel {
             moving = true
         }
         go(&trackT, to: 1, seconds: 0.55)
+        // l'orologio di Charland (profondità, cifre allungate): entra quando la scena è pronta, e le cifre vanno alla
+        // loro altezza con una molla un poco più lenta di quella del lettore, così si vede che crescono
+        go(&depthT, to: depthOn ? 1 : 0, seconds: 0.35)
+        go(&frontT, to: depthFront ? 1 : 0, seconds: 0.3)
+        if spring(&clockH, &clockV, to: clockTarget, response: Self.clockGrow, dt: dt) { moving = true }
         go(&textT, to: wantsColumn ? 1 : 0, seconds: 0.7)
         go(&lyricsT, to: textShown && hasText ? 1 : 0, seconds: 0.35)
         go(&buttonT, to: hasText || lyricsPending ? 1 : 0, seconds: 0.3)
@@ -234,7 +267,8 @@ final class LockModel {
     var inMotion: Bool {
         shownT != (shown ? 1 : 0) || presentT != (present ? 1 : 0) || openT != (open && present ? 1 : 0) || leaveT != (leaving ? 1 : 0)
             || textT != (wantsColumn ? 1 : 0) || lyricsT != (textShown && hasText ? 1 : 0) || trackT != 1 || hoverT != (hover ? 1 : 0)
-            || hoverS != (hover ? 1 : 0) || hoverV != 0
+            || hoverS != (hover ? 1 : 0) || hoverV != 0 || depthT != (depthOn ? 1 : 0) || frontT != (depthFront ? 1 : 0)
+            || clockH != clockTarget || clockV != 0
     }
 
     /// Tutto subito al suo arrivo (scatti fuori schermo, schermo spento).
@@ -271,12 +305,32 @@ final class LockModel {
         return music.duration > 0 ? min(p, music.duration) : p
     }
 
-    var layout: LockLayout { LockLayout(size: size, notch: notch) }
+    // L'orologio di Charland a copertina chiusa (`LockDepth`).
+    /// C'è: la scena è pronta e le impostazioni lo vogliono. Lo decide `LockScreen` a ogni blocco.
+    var depthOn = false
+    /// Il soggetto sta davanti alle cifre (falso se le coprirebbe troppo: l'ora si deve leggere).
+    var depthFront = false
+    var depthT = 0.0
+    var frontT = 0.0
+    /// L'altezza delle cifre adesso e dove sta andando, nell'asse `HGHT` del carattere (100 è quella di macOS, 500 il massimo).
+    var clockH = 100.0
+    @ObservationIgnored var clockV = 0.0
+    var clockTarget = 100.0
+    nonisolated static let clockGrow = 0.95
+    /// L'ora e la data dell'orologio di Charland: le cambia il giro lento di `LockScreen` allo scoccare del minuto.
+    var clockText = ""
+    var clockDay = ""
+
+    var layout: LockLayout {
+        LockLayout(size: size, notch: notch, clockBottom: depthOn || depthT > 0 ? LockDepth.digitsBottom(size: size, height: clockH) : nil)
+    }
     let live = LockLive()
     /// Lo stato del tema «Mappa».
     let mappa = MappaState()
     /// Lo stato del tema «Montaggio».
     let montaggio = MontaggioState()
+    /// Lo stato del tema «Code».
+    let code = CodeState()
 }
 
 /// Le misure del blocco, in punti dall'alto a sinistra. Quelle di macOS sono prese dalla foto del blocco vero
@@ -284,6 +338,8 @@ final class LockModel {
 struct LockLayout {
     var size: CGSize
     var notch: CGRect
+    /// Dove finiscono le cifre dell'orologio di Charland, quando c'è (`LockDepth`): i segni stanno sotto.
+    var clockBottom: CGFloat? = nil
 
     /// Quanto è grande questo schermo rispetto a quello delle misure.
     var k: CGFloat { min(size.width / 1710, size.height / 1107) }
@@ -307,7 +363,11 @@ struct LockLayout {
 
     /// La fila dei segni, sotto l'orologio di sistema, alla stessa distanza in proporzione.
     /// Su uno schermo basso si stringe sopra il lettore, che resta al suo posto sopra l'accesso.
-    var signsY: CGFloat { min(319 * h, card.minY - 34) }
+    var signsY: CGFloat {
+        // con le cifre allungate la fila scende con loro, alla stessa distanza che macOS lascia sotto le sue (51 punti a 1107)
+        let below = clockBottom.map { max(319 * h, $0 + 51 * h) } ?? 319 * h
+        return min(below, card.minY - 34)
+    }
 
     /// Dove comincia l'avatar dell'accesso (924 punti su uno schermo alto 1107).
     var avatarTop: CGFloat { size.height * 980 / 1107 - 56 }

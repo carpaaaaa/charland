@@ -52,7 +52,10 @@ struct MappaView: View {
 
         ZStack(alignment: .topLeading) {
             ZStack(alignment: .topLeading) {
-                if Montaggio.active {
+                if Code.active {
+                    // Code: la canzone che si scrive come codice, sulla copertina scurita come un editor di notte
+                    CodeScene(model: model, thumb: thumb, z: z, late: late, warm: warm, words: words)
+                } else if Montaggio.active {
                     // il Montaggio: stessa finestra, stesso orologio, stesso lettore; cambia la scena
                     MontaggioScene(model: model, thumb: thumb, z: z, late: late, warm: warm, words: words)
                 } else {

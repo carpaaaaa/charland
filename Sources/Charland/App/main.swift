@@ -18,6 +18,9 @@ import CharlandCore
 //   --appunti            accende solo la farfalla e lo storico degli appunti, senza isola
 //   --agenti             accende solo l'osservatore delle sessioni di Claude, senza isola (con CHARLAND_TRACE=1 dice chi lavora)
 //   --voce                apre solo la sezione Voce delle impostazioni, senza isola e senza servizi
+//   --render-ascii <png>  una scena ASCII dello sfondo in un PNG, fuori schermo (`AsciiChecks.render`)
+//   --prova-ascii [s]     lo sfondo ASCII vivo sulla scrivania per qualche secondo, coi fotogrammi contati
+//   --prova-cambio-ascii  il cambio di scena dello sfondo ASCII a motore acceso, fuori schermo
 //   --sezione <nome>      apre le impostazioni su una sezione (general, appearance, voice…), senza isola né servizi
 //   --usage               stampa l'utilizzo degli agenti AI letto sul Mac (con `vivo` lo chiede ai loro comandi)
 //   --render-dock <cart.> disegna vassoio e cassetto fuori schermo (senza il vetro di sistema)
@@ -226,6 +229,35 @@ if let folder = option("--render-blocco") {
     exit(0)
 }
 
+if let folder = option("--render-profondita") {
+    // L'orologio di Charland sul blocco (profondità, cifre allungate) fuori schermo: `LockDepthChecks`
+    MainActor.assumeIsolated {
+        _ = NSApplication.shared
+        let ok = LockDepthChecks.render(folder: folder, wallpaper: option("--sfondo") ?? "", screen: option("--schermo"), time: option("--ora"),
+                                        frames: arguments.contains("--fotogrammi"))
+        exit(ok ? 0 : 1)
+    }
+}
+
+if let folder = option("--scatto-vetro") {
+    // Il vetro vero dell'orologio, che fuori schermo non si disegna: finestre fuori dagli schermi fotografate (`LockDepthChecks`)
+    MainActor.assumeIsolated {
+        NSApplication.shared.setActivationPolicy(.accessory)
+        LockDepthChecks.glassShot(folder: folder, wallpaper: option("--sfondo") ?? "", time: option("--ora"), height: option("--altezza").flatMap(Double.init),
+                                  place: option("--dove"))
+    }
+    RunLoop.main.run()
+}
+
+if let wallpaper = option("--prova-maniglia") {
+    // La maniglia dell'editor tirata con eventi del mouse finti, in una finestra sotto lo sfondo (`LockDepthChecks`)
+    MainActor.assumeIsolated {
+        NSApplication.shared.setActivationPolicy(.accessory)
+        LockDepthChecks.handleTest(wallpaper: wallpaper)
+    }
+    RunLoop.main.run()
+}
+
 if arguments.contains("--prova-tenda") {
     // La tenda dello sfondo sopra la ripartenza di WallpaperAgent (`WallpaperChecks.curtainTest`).
     MainActor.assumeIsolated {
@@ -247,6 +279,43 @@ if arguments.contains("--prova-registro") {
 if let out = option("--render-sfondo") {
     // Lo sfondo di Charland (Impostazioni › Sfondo) in un PNG, senza toccare la scrivania (`WallpaperChecks`).
     exit(WallpaperChecks.render(to: out) ? 0 : 1)
+}
+
+if let out = option("--render-ascii") {
+    // Una scena ASCII (Impostazioni › Sfondo › ASCII) in un PNG, fuori schermo (`AsciiChecks`).
+    Task { @MainActor in exit(await AsciiChecks.render(to: out, arguments: arguments) ? 0 : 1) }
+    RunLoop.main.run()
+}
+
+if let out = option("--render-pannello-ascii") {
+    // Impostazioni › Sfondo con la sezione ASCII, fuori schermo (`AsciiChecks.renderPane`).
+    MainActor.assumeIsolated {
+        _ = NSApplication.shared
+        exit(AsciiChecks.renderPane(to: out) ? 0 : 1)
+    }
+}
+
+if arguments.contains("--prova-cambio-ascii") {
+    // Il cambio di scena a motore acceso, fuori schermo e senza toccare le impostazioni (`AsciiChecks.switchScenes`).
+    MainActor.assumeIsolated {
+        let app = NSApplication.shared
+        app.setActivationPolicy(.accessory)
+        Task { @MainActor in exit(await AsciiChecks.switchScenes(arguments: arguments) ? 0 : 1) }
+        app.run()
+    }
+}
+
+if arguments.contains("--prova-ascii") {
+    // Lo sfondo ASCII vivo sulla scrivania per qualche secondo, coi fotogrammi contati (`AsciiChecks.live`).
+    MainActor.assumeIsolated {
+        let app = NSApplication.shared
+        app.setActivationPolicy(.accessory)
+        Task { @MainActor in
+            await AsciiChecks.live(seconds: option("--prova-ascii").flatMap(Double.init) ?? 6, arguments: arguments)
+            exit(0)
+        }
+        app.run()
+    }
 }
 
 if let folder = option("--render-dock") {

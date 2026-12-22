@@ -2,7 +2,8 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 /// Impostazioni › Sfondo. In alto lo schermo intero com'è (con la tacca) e, nell'angolo, un pezzo alla misura vera.
-/// Sotto: l'interruttore, l'immagine, lo stile (Favo, Lenti, Cannettato) e tutte le sue regolazioni.
+/// Sotto: l'interruttore, poi il tipo di sfondo. Immagine: l'immagine, lo stile (Lenti, Cannettato, Nebbia) e tutte le
+/// sue regolazioni. ASCII: la scena che si muove e che cosa fa il cursore quando ci passa sopra.
 struct WallpaperPane: View {
     @Bindable private var settings = WallpaperSettings.shared
     @State private var dropping = false
@@ -47,9 +48,83 @@ struct WallpaperPane: View {
                         Text(problem.message).font(.callout).foregroundStyle(.secondary)
                     }
                     // Subito sotto (carpa, 20 novembre 2026): vale per tutti gli stili di vetro, non per uno solo.
-                    if settings.style != .none { clearRows }
+                    if settings.kind == .image, settings.style != .none { clearRows }
                 }
 
+                Section {
+                    Picker("Tipo", selection: $settings.kind) {
+                        Text("Immagine").tag(WallpaperKind.image)
+                        Text("ASCII").tag(WallpaperKind.ascii)
+                    }
+                    .pickerStyle(.segmented)
+                }
+
+                if settings.kind == .ascii { asciiSection } else { imageSections }
+            }
+            .formStyle(.grouped)
+        }
+        .onChange(of: DrawRequest(draw: settings.draw, width: shownWidth, kind: settings.kind), initial: true) { requestDraw() }
+        // Pannello in vista o no (finestra coperta o chiusa, altra sezione): l'immagine di partenza si tiene solo se serve.
+        .background(WindowVisibilityReader { shown in settings.paneVisible = shown })
+        .onAppear { settings.paneVisible = true }
+        .onDisappear { settings.paneVisible = false }
+    }
+
+    // MARK: - ASCII
+
+    /// La scena e l'effetto del cursore. Le scene sono poche e si riconoscono dall'anteprima qui sopra, che è viva.
+    /// Col samurai anche la velocità del passo (carpa, 10 dicembre 2026: «la possibilità di scegliere la velocità a
+    /// cui cammina»): al centro quella di sempre, l'anteprima la segue subito. E che cosa spunta lungo la strada:
+    /// ciliegi, casette, o tutto (con le lanterne gialle, e a volte uno stagno o un ponticello). E chi cammina: il
+    /// samurai o la ragazza (11 dicembre).
+    private var asciiSection: some View {
+        Section {
+            Picker("Scena", selection: $settings.asciiScene) {
+                Text("Samurai").tag(AsciiScene.samurai)
+                Text("Nimbo").tag(AsciiScene.nimbo)
+            }
+            if settings.asciiScene == .samurai {
+                Picker("Personaggio", selection: $settings.asciiFigure) {
+                    Text("Samurai").tag(AsciiFigure.samurai)
+                    Text("Ragazza").tag(AsciiFigure.girl)
+                }
+                ValueSlider("Velocità del passo", value: $settings.asciiPace, in: 0...1)
+                Picker("Lungo la strada", selection: $settings.asciiProps) {
+                    Text("Niente").tag(AsciiProps.off)
+                    Text("Ciliegi").tag(AsciiProps.sakura)
+                    Text("Casette").tag(AsciiProps.houses)
+                    Text("Tutto").tag(AsciiProps.both)
+                }
+            }
+            Picker("Cursore", selection: $settings.asciiEffect) {
+                Text("Scia").tag(AsciiEffect.wake)
+                Text("Macchia").tag(AsciiEffect.blot)
+                Text("Lanterna").tag(AsciiEffect.lantern)
+                Text("Soffio").tag(AsciiEffect.breeze)
+                Text("Spento").tag(AsciiEffect.off)
+            }
+            .pickerStyle(.segmented)
+            // Il colore degli effetti che fanno luce (carpa, 10 dicembre 2026): di serie ognuno ha il suo.
+            if settings.asciiEffect.hasColor {
+                LabeledContent("Colore") {
+                    HStack(spacing: 6) {
+                        ForEach(AsciiTint.allCases, id: \.self) { tint in
+                            Button { settings.asciiTint = tint } label: {
+                                TintSwatch(color: tint.swatch(for: settings.asciiEffect), selected: settings.asciiTint == tint)
+                            }
+                            .buttonStyle(.plain)
+                            .help(tint.label)
+                            .accessibilityLabel(tint.label)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // MARK: - Immagine
+
+    @ViewBuilder private var imageSections: some View {
                 Section {
                     LabeledContent("Immagine") {
                         HStack(spacing: 8) {
@@ -78,14 +153,6 @@ struct WallpaperPane: View {
                 case .lenses: lensSection
                 case .fluted: flutedSection
                 }
-            }
-            .formStyle(.grouped)
-        }
-        .onChange(of: DrawRequest(draw: settings.draw, width: shownWidth), initial: true) { requestDraw() }
-        // Pannello in vista o no (finestra coperta o chiusa, altra sezione): l'immagine di partenza si tiene solo se serve.
-        .background(WindowVisibilityReader { shown in settings.paneVisible = shown })
-        .onAppear { settings.paneVisible = true }
-        .onDisappear { settings.paneVisible = false }
     }
 
     // MARK: - Stili
@@ -243,14 +310,23 @@ struct WallpaperPane: View {
 
     private var screenPreview: some View {
         let size = Self.screen.size
+        let ascii = settings.kind == .ascii
         return ZStack {
             Color.black
-            if let back = preview.back {
-                Image(decorative: back, scale: Self.screen.scale).resizable().interpolation(.high)
-            }
-            if let front = preview.front {
-                Image(decorative: front, scale: Self.screen.scale).resizable().interpolation(.high)
-                    .opacity(preview.opacity)
+            if ascii {
+                // La scena dal vivo in miniatura: passandoci sopra col cursore l'effetto si prova qui.
+                AsciiPreview(scene: settings.asciiScene, figure: settings.asciiFigure, effect: settings.asciiEffect,
+                             pace: settings.asciiPaceFactor, props: settings.asciiProps, tint: settings.asciiTint,
+                             screen: CGSize(width: size.width / Self.screen.scale, height: size.height / Self.screen.scale),
+                             cornerRadius: 18)
+            } else {
+                if let back = preview.back {
+                    Image(decorative: back, scale: Self.screen.scale).resizable().interpolation(.high)
+                }
+                if let front = preview.front {
+                    Image(decorative: front, scale: Self.screen.scale).resizable().interpolation(.high)
+                        .opacity(preview.opacity)
+                }
             }
         }
         .aspectRatio(size.width / size.height, contentMode: .fit)
@@ -270,13 +346,13 @@ struct WallpaperPane: View {
         }
         .overlay {
             // La zona senza effetto, da spostare e ridimensionare con il puntatore.
-            if settings.clear.enabled, settings.style != .none {
+            if !ascii, settings.clear.enabled, settings.style != .none {
                 ClearAreaEditor(area: $settings.clear)
             }
         }
         .overlay(alignment: .bottomTrailing) {
             // Il pezzo a grandezza vera si toglie mentre c'è la zona da muovere: starebbe sotto il puntatore.
-            if detail.front != nil, !(settings.clear.enabled && settings.style != .none) {
+            if !ascii, detail.front != nil, !(settings.clear.enabled && settings.style != .none) {
                 // Raggio 10 dentro un angolo da 18 a 8 punti dal bordo: angoli concentrici.
                 ZStack {
                     if let back = detail.back { Image(decorative: back, scale: Self.screen.scale) }
@@ -289,7 +365,7 @@ struct WallpaperPane: View {
             }
         }
         .overlay {
-            if dropping {
+            if dropping, !ascii {
                 ZStack {
                     Color.black.opacity(0.55)
                     Text("Lascia qui l'immagine").font(.headline).foregroundStyle(.white)
@@ -298,7 +374,8 @@ struct WallpaperPane: View {
         }
         .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
         .onDrop(of: [.fileURL], isTargeted: $dropping) { providers in
-            guard let provider = providers.first else { return false }
+            // Un'immagine lasciata qui vale per lo sfondo a immagine: sopra una scena ASCII non farebbe niente.
+            guard settings.kind == .image, let provider = providers.first else { return false }
             _ = provider.loadObject(ofClass: URL.self) { url, _ in
                 guard let url else { return }
                 Task { @MainActor in WallpaperSettings.shared.useImage(at: url) }
@@ -307,11 +384,13 @@ struct WallpaperPane: View {
         }
     }
 
-    private struct DrawRequest: Equatable { let draw: WallpaperDraw; let width: CGFloat }
+    private struct DrawRequest: Equatable { let draw: WallpaperDraw; let width: CGFloat; let kind: WallpaperKind }
 
     /// Chiede un disegno: se uno è in corso, ne segue uno solo con l'ultimo stato (l'anteprima segue il cursore a ogni
     /// passo senza accodare disegni vecchi).
     private func requestDraw() {
+        // La scena ASCII ha la sua anteprima viva: niente vetro da ridisegnare.
+        guard settings.kind == .image else { return }
         guard !drawing else { pendingDraw = true; return }
         drawing = true
         Task { @MainActor in
@@ -554,5 +633,50 @@ extension AllSpaces.Problem {
         case .agentIgnored:
             String(localized: "macOS non ha tenuto lo sfondo sulle altre scrivanie: resta sulla scrivania dove sei.")
         }
+    }
+}
+
+/// Un campione di colore per gli effetti del cursore: un tondo pieno, piatto; quello scelto ha un anello attorno, alla
+/// stessa distanza tutto intorno.
+private struct TintSwatch: View {
+    let color: Color
+    let selected: Bool
+
+    var body: some View {
+        ZStack {
+            Circle().strokeBorder(selected ? Color.primary : .clear, lineWidth: 1.5)
+            Circle().fill(color).padding(3.5)
+        }
+        .frame(width: 22, height: 22)
+        .contentShape(Circle())
+    }
+}
+
+private extension AsciiTint {
+    /// Il nome, per l'aiuto al passaggio del cursore e per VoiceOver.
+    var label: String {
+        switch self {
+        case .standard: String(localized: "Di serie")
+        case .white: String(localized: "Bianco")
+        case .ice: String(localized: "Ghiaccio")
+        case .mint: String(localized: "Menta")
+        case .gold: String(localized: "Oro")
+        case .ember: String(localized: "Brace")
+        case .rose: String(localized: "Rosa")
+        case .violet: String(localized: "Viola")
+        }
+    }
+
+    /// Il colore del campione: per «Di serie» quello dell'effetto scelto.
+    func swatch(for effect: AsciiEffect) -> Color {
+        if self == .standard {
+            switch effect {
+            case .blot: return Color(red: 1.0, green: 0.62, blue: 0.30)
+            case .lantern: return Color(red: 1.0, green: 0.70, blue: 0.40)
+            default: return Color(red: 0.86, green: 0.94, blue: 1.0)
+            }
+        }
+        let v = value
+        return Color(red: Double(v.x), green: Double(v.y), blue: Double(v.z))
     }
 }

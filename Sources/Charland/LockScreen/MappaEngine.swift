@@ -12,6 +12,8 @@ enum LockTheme: String, CaseIterable, Identifiable {
     case mappa
     /// Dynamic: la copertina a tutto schermo montata come un edit, un'inquadratura per verso, parole che sbattono in scena.
     case montaggio
+    /// Code: la copertina aperta come un editor di notte, e la canzone che si scrive da sola come codice (`CodeView`).
+    case code
     var id: String { rawValue }
 
     var title: LocalizedStringKey {
@@ -19,6 +21,7 @@ enum LockTheme: String, CaseIterable, Identifiable {
         case .easy: "Simple"
         case .mappa: "Constellation"
         case .montaggio: "Dynamic"
+        case .code: "Code"
         }
     }
 
@@ -26,7 +29,7 @@ enum LockTheme: String, CaseIterable, Identifiable {
     func openSeconds(_ opening: Bool) -> Double {
         switch self {
         case .easy: opening ? 0.6 : 0.4
-        case .mappa, .montaggio: opening ? 1.0 : 0.62
+        case .mappa, .montaggio, .code: opening ? 1.0 : 0.62
         }
     }
 
@@ -844,6 +847,8 @@ enum Mappa {
             dense = min(1, Double(state.trail.reduce(0) { $0 + ($1.time <= time && $1.time > time - 4 ? 1 : 0) }) / 12)
             // nel Montaggio le parole sono quelle dei suoi versi
             if Montaggio.active { dense = Montaggio.density(model, at: time) }
+            // in Code quelle del codice che si scrive
+            if Code.active { dense = Code.density(model, at: time) }
         }
         turn(model, dt, dense: dense)
     }

@@ -29,6 +29,13 @@ struct LockStage: View {
         // (vale per i due temi a tutto schermo, Costellazione e Montaggio: `MappaView` sceglie la scena)
         let mappa = LockSettings.shared.theme != .easy
         ZStack(alignment: .topLeading) {
+            // l'orologio di Charland sopra quello di macOS (profondità, cifre allungate): sotto a tutto il resto. In Simple
+            // la copertina aperta ha il suo orologio e se ne va; nei temi a tutto schermo la copertina gli passa sopra,
+            // come sopra quello di macOS
+            if model.depthOn || model.depthT > 0 {
+                LockDepthLayer(model: model, offscreen: offscreen)
+                    .opacity(LockModel.ease(model.depthT) * (mappa ? 1 : 1 - open))
+            }
             if !mappa {
                 LockOpenView(model: model, L: L, offscreen: offscreen)
                     .opacity(open * present)

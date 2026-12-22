@@ -46,6 +46,7 @@ final class LockScreen {
     /// Quale fotogramma del passaggio è stato il peggiore: il primo non si vede (prima non si muoveva niente), uno in mezzo sì.
     private var paceWorstAt = 0
     private var textPace = (frames: 0, total: 0.0, worst: 0.0)
+    private var clockPace = (frames: 0, total: 0.0, worst: 0.0)
     private var shortPace = (frames: 0, total: 0.0, worst: 0.0)
     private var shortWorstAt = 0
     /// Per le prove: quanto lavora il thread principale per un fotogramma, dal timer a quando torna a riposo
@@ -78,6 +79,8 @@ final class LockScreen {
         watcher.onLock = { [weak self] in self?.lock() }
         watcher.onUnlock = { [weak self] in self?.unlock() }
         watcher.onDisplay = { [weak self] awake in self?.model.awake = awake; self?.kick() }
+        LockDepth.shared.onChange = { [weak self] in self?.updateDepth(grow: true) }
+        LockDepth.shared.prepare()
         NowPlayingMonitor.shared.onChange = { [weak self] in self?.musicChanged() }
         screenObserver = NotificationCenter.default.addObserver(forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.screensChanged() }
@@ -88,6 +91,8 @@ final class LockScreen {
     // MARK: Movimento
 
     /// Accende il timer dei fotogrammi, se non gira già. Si spegne da solo quando non c'è più niente da muovere.
+    private static let heavyNotes = ProcessInfo.processInfo.environment["CHARLAND_BLOCCO_PESANTI"] != nil
+
     private func watchWork() {
         guard workObserver == nil, ProcessInfo.processInfo.environment["CHARLAND_BLOCCO_REGISTRO"] != nil else { return }
         // l'ultimo a girare prima del riposo, dopo la consegna di Core Animation
@@ -97,6 +102,8 @@ final class LockScreen {
                 self.frameStart = nil
                 let spent = CACurrentMediaTime() - start
                 self.work.frames += 1; self.work.total += spent; self.work.worst = max(self.work.worst, spent)
+                // con `CHARLAND_BLOCCO_PESANTI=1` ogni fotogramma sopra i 6 ms, col punto della canzone: per trovare i picchi
+                if Self.heavyNotes, spent > 0.006 { self.note(String(format: "fotogramma pesante %.1f ms, canzone a %.2f s", spent * 1000, self.model.mappa.time)) }
             }
         }
         CFRunLoopAddObserver(CFRunLoopGetMain(), observer, .commonModes)
@@ -153,6 +160,14 @@ final class LockScreen {
                         shortPace.total / Double(shortPace.frames) * 1000, shortPace.worst * 1000, shortWorstAt) + workNote())
             shortPace = (0, 0, 0); shortWorstAt = 0
         }
+        // le cifre dell'orologio di Charland che crescono o si accorciano
+        if model.clockH != model.clockTarget || model.clockV != 0 {
+            clockPace.frames += 1; clockPace.total += raw; clockPace.worst = max(clockPace.worst, raw)
+        } else if clockPace.frames > 0 {
+            note(String(format: "passaggio orologio: %d fotogrammi, medio %.1f ms, peggiore %.1f ms", clockPace.frames,
+                        clockPace.total / Double(clockPace.frames) * 1000, clockPace.worst * 1000) + workNote())
+            clockPace = (0, 0, 0)
+        }
         if model.textT > 0, model.textT < 1 {
             textPace.frames += 1; textPace.total += raw; textPace.worst = max(textPace.worst, raw)
         } else if textPace.frames > 0 {
@@ -195,6 +210,7 @@ final class LockScreen {
         dropLooseDrag()
         Mappa.step(model, dt, frame: model.direct ? previewWindow.flatMap { w in w.contentView.map { w.convertToScreen($0.frame) } } : stage?.frame)
         Montaggio.step(model, dt)
+        Code.step(model, dt)
         // in pausa il respiro della foto e lo sfondo si fermano
         if model.playing { model.live.clock += dt }
         // al cambio brano il testo di prima resta fermo dov'era mentre sfuma; col testo spento non c'è niente da muovere.
@@ -247,6 +263,9 @@ final class LockScreen {
         guard active, !model.direct, let screen = Self.screen else { return }
         build(on: screen)
         placeHit()
+        // un'altra misura dello schermo vuole un'altra scena per l'orologio di Charland
+        LockDepth.shared.prepare(screen: screen)
+        updateDepth(grow: true)
         note("schermi cambiati: ora \(Int(model.size.width)) x \(Int(model.size.height))")
         kick()
     }
@@ -315,6 +334,8 @@ final class LockScreen {
         stage.ignoresMouseEvents = true
         refreshSigns(force: true)
         musicChanged()
+        // l'orologio di Charland parte identico a quello di macOS e, entrato, si allunga
+        startClock()
         model.settle()
         turnLyrics()
         // il paracadute: se nel blocco di prima era scattato, lo Space torna visibile; poi si riarma (`LockGuard`)
@@ -339,7 +360,58 @@ final class LockScreen {
             self.placeHit()
             self.kick()
         }
+        // le cifre crescono quando la scena è entrata (0,12 s di attesa più 0,4 di dissolvenza)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5 + Self.depthDelay) { [weak self] in
+            guard let self, self.active else { return }
+            self.clockGrown = true
+            self.updateDepth(grow: true)
+        }
         startTicker()
+    }
+
+    // MARK: L'orologio di Charland (`LockDepth`)
+
+    /// Le cifre possono crescere: falso nel primo mezzo secondo dopo il blocco, mentre la scena entra.
+    private var clockGrown = false
+
+    /// Per la prova sul blocco vero (`CHARLAND_BLOCCO_PROFONDITA_DOPO=<secondi>`): l'orologio di Charland compare solo
+    /// dopo quei secondi, così in due foto dello stesso blocco si confronta lo sfondo di macOS con la toppa.
+    private static let depthDelay = Double(ProcessInfo.processInfo.environment["CHARLAND_BLOCCO_PROFONDITA_DOPO"] ?? "") ?? 0
+
+    private func startClock() {
+        let now = Date()
+        model.clockText = LockClockFace.time(now)
+        model.clockDay = LockClockFace.day(now)
+        model.clockH = 100; model.clockV = 0; model.clockTarget = 100
+        clockGrown = false
+        LockDepth.shared.prepare()
+        updateDepth(grow: false)
+    }
+
+    /// Decide se c'è l'orologio di Charland, quanto è alto e se il soggetto sta davanti. Si richiama quando cambia
+    /// qualcosa che lo tocca: il minuto, il lettore, i segni, lo sfondo, le impostazioni.
+    func updateDepth(grow: Bool) {
+        guard active else { return }
+        // a copertina aperta non si vede: la scelta (fino a 20 ms al cambio del minuto) aspetta la chiusura, così non
+        // ferma il testo che scorre
+        if model.open, model.openT >= 1, model.depthOn == LockDepth.shared.ready(for: model.size) { return }
+        let depth = LockDepth.shared
+        let on = depth.ready(for: model.size) && Date().timeIntervalSince(lockedAt) >= Self.depthDelay
+        if model.depthOn != on { model.depthOn = on }
+        guard on else {
+            model.depthFront = false
+            kick()
+            return
+        }
+        let L = LockLayout(size: model.size, notch: model.notch)
+        let limit = LockDepth.limit(L, present: model.present, signs: !model.signs.isEmpty)
+        let choice = depth.choose(text: model.clockText, size: model.size, limit: limit)
+        if model.depthFront != choice.front { model.depthFront = choice.front }
+        if grow, clockGrown, model.clockTarget != choice.height {
+            model.clockTarget = choice.height
+            note(String(format: "orologio: altezza %.0f, soggetto %@", choice.height, choice.front ? "davanti" : "dietro"))
+        }
+        kick()
     }
 
     private func unlock() {
@@ -361,6 +433,9 @@ final class LockScreen {
             self.model.open = false; self.model.shown = false; self.model.leaving = false
             self.model.settle()
             Mappa.release(self.model)
+            self.model.depthOn = false; self.model.depthT = 0
+            // lo sfondo può essere cambiato: il ritaglio è pronto per il prossimo blocco
+            LockDepth.shared.prepare()
             self.updateAwakeHold()
             self.note("sblocco: finestre rientrate (scena visibile \(self.stage?.isVisible ?? false), clic visibile \(self.hit?.isVisible ?? false))")
         }
@@ -420,6 +495,8 @@ final class LockScreen {
     }
 
     private func setPresent(_ present: Bool) {
+        // col lettore le cifre hanno meno posto: si accorciano come su iPhone quando arrivano le notifiche
+        defer { updateDepth(grow: true) }
         if present {
             guard !model.present else { return }
             model.present = true
@@ -551,6 +628,8 @@ final class LockScreen {
         stage?.ignoresMouseEvents = !(model.open || model.direct)
         if model.open { hit?.orderOut(nil) } else { placeHit() }
         updateAwakeHold()
+        // a copertina aperta l'orologio di Charland non si vede e non si ricalcola: lo si rimette in pari chiudendo
+        if !model.open { updateDepth(grow: true) }
     }
 
     /// Il tasto del testo sotto la foto: accende o spegne il testo per questa volta.
@@ -732,7 +811,15 @@ final class LockScreen {
         // un testo che non arriva: dopo un po' la foto torna al centro (se poi arriva, si rifà posto)
         if model.lyricsPending, Date().timeIntervalSince(pendingSince) > 2.5 { model.lyricsPending = false; kick() }
         if let since = pausedSince, model.present, Date().timeIntervalSince(since) > Self.pausedLinger { setPresent(false) }
+        let signsBefore = model.signs.isEmpty
         refreshSigns()
+        // il minuto nuovo: l'ora cambia, e con lei quanto il soggetto copre le cifre
+        let now = Date(), text = LockClockFace.time(now)
+        if text != model.clockText || signsBefore != model.signs.isEmpty {
+            model.clockText = text
+            model.clockDay = LockClockFace.day(now)
+            updateDepth(grow: true)
+        }
     }
 
     // MARK: Segni
@@ -803,6 +890,20 @@ final class LockScreen {
         active = true
         if let photo = env["CHARLAND_BLOCCO_OROLOGIO"] { showClockTest(photo, env: env); return }
         refreshSigns(force: true)
+        // l'orologio di Charland anche nella prova, come al blocco: `CHARLAND_BLOCCO_SFONDO=<file>` usa quel file al
+        // posto dello sfondo della scrivania (che resta sotto solo sul blocco vero: qui sotto c'è il fondo finto)
+        if let file = env["CHARLAND_BLOCCO_SFONDO"],
+           case .success(let scene) = LockDepthMaker.make(url: URL(fileURLWithPath: file), key: "prova-finestra|\(file)", maskKey: "prova-finestra|\(file)", size: model.size, scale: screen.backingScaleFactor, plateRect: LockDepth.plateRect(model.size, scale: screen.backingScaleFactor),
+                                                subjectRect: LockDepthScene.subjectRect(model.size, plate: LockDepth.plateRect(model.size, scale: screen.backingScaleFactor))) {
+            LockDepth.shared.use(scene, pinned: true)
+        }
+        LockDepth.shared.onChange = { [weak self] in self?.updateDepth(grow: true) }
+        startClock()
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) { [weak self] in
+            guard let self else { return }
+            self.clockGrown = true
+            self.updateDepth(grow: true)
+        }
         // la prova del paracadute in finestra: invece di nascondere lo Space (che qui non c'è) scrive nel registro
         // quando la sentinella scatta; il thread principale si ferma come in `lock()`
         if let stall = env["CHARLAND_BLOCCO_STALLO"]?.split(separator: "|").compactMap({ Double($0) }), stall.count == 2 {
@@ -854,6 +955,9 @@ final class LockScreen {
                     if action == 0 { self?.toggleOpen() } else { NSApp.terminate(nil) }
                 }
             }
+        } else if env["CHARLAND_BLOCCO_GIRO"] == "orologio" {
+            // solo l'orologio di Charland che cresce (dopo un secondo), poi la prova si chiude
+            DispatchQueue.main.asyncAfter(deadline: .now() + 5) { NSApp.terminate(nil) }
         } else if env["CHARLAND_BLOCCO_GIRO"] != nil {
             // un giro da solo: apre la copertina, accende il testo, lo spegne, richiude, e chiude la prova
             for (at, action) in [(2.4, 0), (4.8, 2), (8.8, 2), (10.6, 0), (12.6, 1)] {
@@ -876,6 +980,9 @@ final class LockScreen {
         window.isReleasedWhenClosed = false
         window.contentView = NSHostingView(rootView: LockPreview(model: model, scale: scale))
         if full { window.setFrame(screen.frame, display: false) } else { window.center() }
+        // per le prove mentre qualcuno lavora al Mac: `CHARLAND_BLOCCO_INVISIBILE=1` lascia la finestra quasi trasparente e
+        // i clic passano sotto (si disegna e costa come sempre)
+        if env["CHARLAND_BLOCCO_INVISIBILE"] != nil { window.alphaValue = 0.01; window.ignoresMouseEvents = true }
         // nel giro automatico la finestra non ruba la tastiera a chi sta lavorando
         if env["CHARLAND_BLOCCO_GIRO"] != nil { window.orderFrontRegardless() } else { window.makeKeyAndOrderFront(nil); NSApp.activate() }
         previewWindow = window
@@ -1033,6 +1140,10 @@ enum LockChecks {
             let instant = Double(ProcessInfo.processInfo.environment["CHARLAND_BLOCCO_ISTANTE"] ?? "") ?? (long ? 62.9 : 6.9)
             model.live.step(0, time: instant, rows: model.rows, rowFallback: 52 * model.layout.k * 1.64, snap: true)
             Mappa.place(model, at: instant)
+            Code.fill(model)
+            picture(name, open: open)
+        }
+        func picture(_ name: String, open: Bool) {
             let view = ZStack(alignment: .topLeading) {
                 LinearGradient(colors: [Color(red: 0.05, green: 0.16, blue: 0.13), Color(red: 0.02, green: 0.04, blue: 0.05), Color(red: 0.10, green: 0.28, blue: 0.22)],
                                startPoint: .topLeading, endPoint: .bottomTrailing)
@@ -1058,6 +1169,34 @@ enum LockChecks {
         // le luci dell'atmosfera qualche secondo dopo: si vede di quanto si sono mosse
         shot("8-luci-dopo-12s", present: true, open: true, text: true, lyricsOn: false, clock: 12)
         shot("9-luci-dopo-24s", present: true, open: true, text: true, long: true, clock: 24)
+
+        // il movimento di Code, che negli scatti fermi non si vede: `CHARLAND_BLOCCO_SEQUENZA=<da>|<secondi>` fa i
+        // fotogrammi della copertina aperta col testo, 30 al secondo, in <cartella>/sequenza (passi da 1/60 di secondo,
+        // come sul blocco) e scrive per ogni passo la camera e la riga che si scrive, per cercare i salti. Con un terzo
+        // numero (`<da>|<secondi>|<cambio>`) a quel secondo cambia brano: il punto riparte da zero, il testo resta finché sfuma
+        if Code.active, let spec = ProcessInfo.processInfo.environment["CHARLAND_BLOCCO_SEQUENZA"]?.split(separator: "|").compactMap({ Double($0) }),
+           spec.count >= 2 {
+            shot("sequenza-inizio", present: true, open: true, text: true)
+            Mappa.place(model, at: spec[0])
+            Code.fill(model)
+            try? FileManager.default.createDirectory(at: dir.appendingPathComponent("sequenza"), withIntermediateDirectories: true)
+            let steps = Int(spec[1] * 60)
+            for step in 0...steps {
+                var at = spec[0] + Double(step) / 60
+                if spec.count > 2, at >= spec[2], let old = model.music {
+                    if old.title != "Notte chiara" {
+                        model.music = NowPlayingSnapshot(title: "Notte chiara", artist: "Altri Mari", album: "Notte chiara", duration: 200, elapsed: 0,
+                                                         anchor: Date(), rate: 0, playing: true, app: MusicApp.appleMusic, artwork: old.artwork, tint: .white)
+                    }
+                    at -= spec[2]
+                }
+                Mappa.place(model, at: at)
+                if step > 0 { Code.step(model, 1.0 / 60) }
+                let line = model.code.script?.line(at: model.code.time) ?? 0
+                print(String(format: "passo %d %.4f camera %.2f %.2f riga %d", step, model.code.time, model.code.cameraX, model.code.cameraY, line))
+                if step % 2 == 0 { picture(String(format: "sequenza/%04d", step / 2), open: true) }
+            }
+        }
     }
 
     /// Per le prove: un testo a tempo letto da un file (`CHARLAND_BLOCCO_TESTO=<file.lrc>`), al posto di quello inventato.
@@ -1127,6 +1266,7 @@ enum LockChecks {
         model.present = true
         Mappa.fill(model)
         Montaggio.fill(model)
+        Code.fill(model)
     }
 
     /// La copertina finta: disegnata una volta sola in un'immagine di pixel, come le copertine vere. Prima era un disegno

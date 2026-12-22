@@ -96,6 +96,15 @@ extension LockChecks {
                 return Montaggio.fits(model) && model.montaggio.plan != nil
             }
             report(planned, "brano senza copertina in Dynamic: il piano del testo c'è")
+        } else if Code.active {
+            // ...e in Code il suo codice
+            model.lyrics = sampleLyrics
+            model.rows = sampleLyrics.rows(trackDuration: 200)
+            let written = await wait(5) {
+                Code.fill(model)
+                return model.code.script.map { !$0.lines.isEmpty } ?? false
+            }
+            report(written, "brano senza copertina in Code: il codice del testo c'è")
         } else {
             print("--   brano senza copertina in Dynamic: saltata (lo stile scelto non è Dynamic; CHARLAND_BLOCCO_TEMA=montaggio per provarla)")
         }

@@ -292,6 +292,16 @@
         }
       }
     },
+    "A mano" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Manual"
+          }
+        }
+      }
+    },
     "A punta" : {
       "localizations" : {
         "en" : {
@@ -332,12 +342,12 @@
         }
       }
     },
-    "A schermo bloccato Charland mostra quattro segni sotto l'orologio e, con la musica, un lettore al centro. Non tocca l'orologio né l'accesso di macOS." : {
+    "A schermo bloccato Charland mostra quattro segni sotto l'orologio e, con la musica, un lettore al centro. Non tocca l'accesso di macOS, e l'orologio solo se accendi l'effetto profondità o l'orologio espandibile." : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "When the screen is locked, Charland shows four glances under the clock and, with music, a player in the center. It never touches the macOS clock or sign-in."
+            "value" : "When the screen is locked, Charland shows four glances under the clock and, with music, a player in the center. It never touches the macOS sign-in, and touches the clock only if you turn on the depth effect or the expandable clock."
           }
         }
       }
@@ -388,6 +398,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "API for other apps"
+          }
+        }
+      }
+    },
+    "ASCII" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ASCII"
           }
         }
       }
@@ -572,6 +592,16 @@
         }
       }
     },
+    "Allungamento" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Stretch"
+          }
+        }
+      }
+    },
     "Alta" : {
       "localizations" : {
         "en" : {
@@ -588,6 +618,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Height"
+          }
+        }
+      }
+    },
+    "Altezza dell'orologio" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Clock height"
           }
         }
       }
@@ -688,6 +728,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Preview"
+          }
+        }
+      }
+    },
+    "Anteprima del blocco schermo" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lock screen preview"
           }
         }
       }
@@ -1162,6 +1212,16 @@
         }
       }
     },
+    "Bianco" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "White"
+          }
+        }
+      }
+    },
     "Bianco e nero" : {
       "localizations" : {
         "en" : {
@@ -1182,12 +1242,12 @@
         }
       }
     },
-    "Bloccando il Mac mentre la musica suona lo schermo resta acceso, finché suona; in pausa e senza musica si spegne come sempre. Premi la foto del lettore per aprire la copertina: foto grande e testo che si illumina parola per parola. Per cercare il testo Charland manda titolo, artista e durata del brano a lrclib.net e, se lì mancano i tempi delle parole, a lrc.red, solo per le app di musica; in Constellation e Dynamic, quando cambia brano a schermo bloccato, manda titolo, artista e la regione del Mac anche ad Apple (itunes.apple.com) per avere la copertina grande. Al primo tasto la copertina si richiude e torna il campo della password." : {
+    "Bloccando il Mac mentre la musica suona lo schermo resta acceso, finché suona; in pausa e senza musica si spegne come sempre. Premi la foto del lettore per aprire la copertina: foto grande e testo che si illumina parola per parola. Per cercare il testo Charland manda titolo, artista e durata del brano a lrclib.net e, se lì mancano i tempi delle parole, a lrc.red, solo per le app di musica; in Constellation, Dynamic e Code, quando cambia brano a schermo bloccato, manda titolo, artista e la regione del Mac anche ad Apple (itunes.apple.com) per avere la copertina grande. Al primo tasto la copertina si richiude e torna il campo della password." : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Locking the Mac while music is playing keeps the screen on for as long as it plays; paused or without music it turns off as usual. Press the artwork in the player to open the cover: large artwork and lyrics that light up word by word. To find lyrics, Charland sends the track's title, artist and length to lrclib.net and, when the word timings are missing there, to lrc.red, for music apps only; in Constellation and Dynamic, when the track changes while the screen is locked, it also sends the title, artist and the Mac's region to Apple (itunes.apple.com) to get the large artwork. At the first key press the cover closes and the password field comes back."
+            "value" : "Locking the Mac while music is playing keeps the screen on for as long as it plays; paused or without music it turns off as usual. Press the artwork in the player to open the cover: large artwork and lyrics that light up word by word. To find lyrics, Charland sends the track's title, artist and length to lrclib.net and, when the word timings are missing there, to lrc.red, for music apps only; in Constellation, Dynamic and Code, when the track changes while the screen is locked, it also sends the title, artist and the Mac's region to Apple (itunes.apple.com) to get the large artwork. At the first key press the cover closes and the password field comes back."
           }
         }
       }
@@ -1248,6 +1308,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Soft edge"
+          }
+        }
+      }
+    },
+    "Brace" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ember"
           }
         }
       }
@@ -1442,6 +1512,16 @@
         }
       }
     },
+    "Casette" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Little houses"
+          }
+        }
+      }
+    },
     "Celle" : {
       "localizations" : {
         "en" : {
@@ -1588,6 +1668,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Charland asks for each permission only when it needs it, and everything else works without it. You can change them in System Settings › Privacy & Security. If you install Charland from another source (for example a copy you built yourself instead of the downloaded one), macOS sees it as a new app and the permissions must be given again."
+          }
+        }
+      }
+    },
+    "Charland disegna l'ora al posto di quella di macOS, nello stesso vetro, sullo schermo principale. Il soggetto lo stacca il Mac, con lo stesso strumento di «Copia soggetto» nelle Foto: lo sfondo non esce dal Mac. Funziona con uno sfondo fermo messo a riempire lo schermo." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Charland draws the time in place of the macOS one, in the same glass, on the main display. Your Mac lifts the subject with the same tool as “Copy Subject” in Photos: the wallpaper never leaves your Mac. Works with a still wallpaper set to fill the screen."
           }
         }
       }
@@ -1882,6 +1972,16 @@
         }
       }
     },
+    "Ciliegi" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cherry trees"
+          }
+        }
+      }
+    },
     "Città" : {
       "localizations" : {
         "en" : {
@@ -1918,6 +2018,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Click for the clipboard, drag down for a timer"
+          }
+        }
+      }
+    },
+    "Code" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Code"
           }
         }
       }
@@ -2392,12 +2502,32 @@
         }
       }
     },
+    "Così il soggetto coprirebbe troppo l'ora: resta dietro le cifre." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "At this height the subject would cover too much of the time, so it stays behind the digits."
+          }
+        }
+      }
+    },
     "Cupole" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Domes"
+          }
+        }
+      }
+    },
+    "Cursore" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cursor"
           }
         }
       }
@@ -2488,6 +2618,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Dictation"
+          }
+        }
+      }
+    },
+    "Di serie" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Default"
           }
         }
       }
@@ -2702,6 +2842,16 @@
         }
       }
     },
+    "Effetto profondità" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Depth effect"
+          }
+        }
+      }
+    },
     "Elimina" : {
       "localizations" : {
         "en" : {
@@ -2892,6 +3042,16 @@
         }
       }
     },
+    "Fin dove ci sta" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "As far as it fits"
+          }
+        }
+      }
+    },
     "Finché gli agenti lavorano" : {
       "localizations" : {
         "en" : {
@@ -3002,6 +3162,26 @@
         }
       }
     },
+    "Funziona con lo sfondo messo a riempire lo schermo." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Works with the wallpaper set to fill the screen."
+          }
+        }
+      }
+    },
+    "Funziona con uno sfondo fermo: con quelli dinamici o aerei resta l'orologio di macOS." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Works with a still wallpaper: with dynamic or aerial ones the macOS clock stays."
+          }
+        }
+      }
+    },
     "Funziona solo con Charland installata in Applicazioni." : {
       "localizations" : {
         "en" : {
@@ -3038,6 +3218,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "General"
+          }
+        }
+      }
+    },
+    "Ghiaccio" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ice"
           }
         }
       }
@@ -3162,6 +3352,16 @@
         }
       }
     },
+    "Il carattere dell'orologio scelto in macOS non si allunga: resta della sua misura." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The clock font chosen in macOS doesn't stretch: it keeps its size."
+          }
+        }
+      }
+    },
     "Il file delle impostazioni di Claude Code non si legge: non lo tocco." : {
       "localizations" : {
         "en" : {
@@ -3282,6 +3482,16 @@
         }
       }
     },
+    "Il soggetto dello sfondo passa davanti alle cifre dell'ora, come su iPhone." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The subject of your wallpaper moves in front of the time, like on iPhone."
+          }
+        }
+      }
+    },
     "Il tasto %@ è già usato da un'altra app." : {
       "localizations" : {
         "en" : {
@@ -3382,6 +3592,16 @@
         }
       }
     },
+    "In Impostazioni di Sistema l'orologio grande del blocco schermo è spento: Charland non lo rimette." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The large lock screen clock is turned off in System Settings: Charland doesn't bring it back."
+          }
+        }
+      }
+    },
     "In Privacy e sicurezza › %@ accendi Charland nell'elenco. Se non c'è, aggiungila col pulsante +." : {
       "localizations" : {
         "en" : {
@@ -3438,6 +3658,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Updates are off in this copy."
+          }
+        }
+      }
+    },
+    "In questo sfondo il Mac non trova un soggetto da staccare: le cifre restano davanti." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your Mac can't find a subject to lift in this wallpaper: the digits stay in front."
           }
         }
       }
@@ -3732,6 +3962,16 @@
         }
       }
     },
+    "Lanterna" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lantern"
+          }
+        }
+      }
+    },
     "Larghezza delle canne" : {
       "localizations" : {
         "en" : {
@@ -3778,6 +4018,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "AirPods, a speaker's remote or an app that changes the volume bring out the pill even without the keys. With ⌥⇧ held along with the keys, the level moves in steps four times smaller."
+          }
+        }
+      }
+    },
+    "Le cifre si allungano verso il basso, come l'ora di iOS 26: nell'anteprima trascina il bordo sotto dell'ora o la maniglia nell'angolo." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The digits stretch downward, like the time in iOS 26: in the preview, drag the bottom edge of the time or the handle in its corner."
           }
         }
       }
@@ -3982,6 +4232,26 @@
         }
       }
     },
+    "Lungo la strada" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Along the path"
+          }
+        }
+      }
+    },
+    "Macchia" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Blot"
+          }
+        }
+      }
+    },
     "Mai" : {
       "localizations" : {
         "en" : {
@@ -4078,6 +4348,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Memory"
+          }
+        }
+      }
+    },
+    "Menta" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mint"
           }
         }
       }
@@ -4642,6 +4922,16 @@
         }
       }
     },
+    "Nimbo" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nimbus"
+          }
+        }
+      }
+    },
     "Nome" : {
       "localizations" : {
         "en" : {
@@ -4912,6 +5202,36 @@
         }
       }
     },
+    "Oro" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gold"
+          }
+        }
+      }
+    },
+    "Orologio" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Clock"
+          }
+        }
+      }
+    },
+    "Orologio espandibile" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Expandable clock"
+          }
+        }
+      }
+    },
     "Pagina Supporto" : {
       "localizations" : {
         "en" : {
@@ -5138,6 +5458,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Permission denied"
+          }
+        }
+      }
+    },
+    "Personaggio" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Character"
           }
         }
       }
@@ -5562,6 +5892,16 @@
         }
       }
     },
+    "Ragazza" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Girl"
+          }
+        }
+      }
+    },
     "Resta visibile quando il Dock si nasconde" : {
       "localizations" : {
         "en" : {
@@ -5842,6 +6182,16 @@
         }
       }
     },
+    "Rosa" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rose"
+          }
+        }
+      }
+    },
     "Rotazione" : {
       "localizations" : {
         "en" : {
@@ -5858,6 +6208,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Save"
+          }
+        }
+      }
+    },
+    "Samurai" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Samurai"
           }
         }
       }
@@ -5952,12 +6312,32 @@
         }
       }
     },
+    "Scena" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Scene"
+          }
+        }
+      }
+    },
     "Schermo registrato o condiviso" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Screen recorded or shared"
+          }
+        }
+      }
+    },
+    "Scia" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Trail"
           }
         }
       }
@@ -6342,12 +6722,12 @@
         }
       }
     },
-    "Simple è la copertina come nell'app Musica, col testo in colonna. In Constellation la copertina prende tutto lo schermo e la canzone ci disegna sopra una costellazione per strofa: ogni parola è una stella e le più importanti sono più grandi. Dynamic monta la canzone come un edit: ogni verso è un'inquadratura nuova della copertina e le parole arrivano una alla volta, con un colpo su quelle che contano. Sotto la foto c'è il tasto del testo: lo accendi o lo spegni quando vuoi." : {
+    "Simple è la copertina come nell'app Musica, col testo in colonna. In Constellation la copertina prende tutto lo schermo e la canzone ci disegna sopra una costellazione per strofa: ogni parola è una stella e le più importanti sono più grandi. Dynamic monta la canzone come un edit: ogni verso è un'inquadratura nuova della copertina e le parole arrivano una alla volta, con un colpo su quelle che contano. In Code la copertina diventa un editor di notte e la canzone si scrive da sola come codice, lettera per lettera mentre la si canta. Sotto la foto c'è il tasto del testo: lo accendi o lo spegni quando vuoi." : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Simple is the cover as in the Music app, with the lyrics in a column. In Constellation the cover fills the whole screen and the song draws a constellation over it for each verse: every word is a star and the ones that matter most are bigger. Dynamic cuts the song like an edit: every line is a new shot of the cover and the words land one at a time, with a punch on the ones that matter. Under the artwork there's a lyrics button: turn them on or off whenever you like."
+            "value" : "Simple is the cover as in the Music app, with the lyrics in a column. In Constellation the cover fills the whole screen and the song draws a constellation over it for each verse: every word is a star and the ones that matter most are bigger. Dynamic cuts the song like an edit: every line is a new shot of the cover and the words land one at a time, with a punch on the ones that matter. In Code the cover turns into an editor at night and the song writes itself as code, letter by letter as it's sung. Under the artwork there's a lyrics button: turn them on or off whenever you like."
           }
         }
       }
@@ -7213,6 +7593,16 @@
         }
       }
     },
+    "Tutto" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Everything"
+          }
+        }
+      }
+    },
     "Tutto il giorno" : {
       "localizations" : {
         "en" : {
@@ -7563,6 +7953,16 @@
         }
       }
     },
+    "Velocità del passo" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Walking speed"
+          }
+        }
+      }
+    },
     "Versione %@" : {
       "localizations" : {
         "en" : {
@@ -7579,6 +7979,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Glass at the bottom"
+          }
+        }
+      }
+    },
+    "Viola" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Violet"
           }
         }
       }
