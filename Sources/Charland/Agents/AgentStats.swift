@@ -15,9 +15,9 @@ enum AgentPricing {
         let input, output, write5m, write1h, read: Double
     }
 
-    /// Dalla tabella dei prezzi di Anthropic (novembre 2026). Le scritture in cache costano 1,25 volte l'ingresso a
-    /// 5 minuti e 2 volte a 1 ora; le letture 0,1 volte, tranne dove la tabella dice altro (Fable 5.2 e 5.1, Opus 5.5,
-    /// Sonnet 5.5). L'ordine conta: i nomi più lunghi prima («opus-5-5» prima di «opus-5»).
+    /// Dalla tabella dei prezzi di Anthropic (dicembre 2026). Le scritture in cache costano 1,25 volte l'ingresso a
+    /// 5 minuti e 2 volte a 1 ora; le letture 0,1 volte, tranne dove la tabella dice altro (Fable 5.2 e 5.1, Opus 5.6
+    /// e 5.5, Sonnet 5.6 e 5.5). L'ordine conta: i nomi più lunghi prima («opus-5-5» prima di «opus-5»).
     private static let table: [(String, Price)] = [
         ("fable-5-2", Price(input: 8, output: 40, write5m: 10, write1h: 16, read: 0.20)),
         ("mythos-5-2", Price(input: 8, output: 40, write5m: 10, write1h: 16, read: 0.20)),
@@ -25,6 +25,7 @@ enum AgentPricing {
         ("mythos-5-1", Price(input: 10, output: 50, write5m: 12.5, write1h: 20, read: 0.25)),
         ("fable-5", Price(input: 10, output: 50, write5m: 12.5, write1h: 20, read: 1)),
         ("mythos", Price(input: 10, output: 50, write5m: 12.5, write1h: 20, read: 1)),
+        ("opus-5-6", Price(input: 4, output: 20, write5m: 5, write1h: 8, read: 0.20)),
         ("opus-5-5", Price(input: 4, output: 20, write5m: 5, write1h: 8, read: 0.20)),
         ("opus-5", Price(input: 5, output: 25, write5m: 6.25, write1h: 10, read: 0.5)),
         ("opus-4-8", Price(input: 5, output: 25, write5m: 6.25, write1h: 10, read: 0.5)),
@@ -32,6 +33,7 @@ enum AgentPricing {
         ("opus-4-6", Price(input: 5, output: 25, write5m: 6.25, write1h: 10, read: 0.5)),
         ("opus-4-5", Price(input: 5, output: 25, write5m: 6.25, write1h: 10, read: 0.5)),
         ("opus", Price(input: 15, output: 75, write5m: 18.75, write1h: 30, read: 1.5)),
+        ("sonnet-5-6", Price(input: 2, output: 10, write5m: 2.5, write1h: 4, read: 0.10)),
         ("sonnet-5-5", Price(input: 2, output: 10, write5m: 2.5, write1h: 4, read: 0.10)),
         ("sonnet-5", Price(input: 2, output: 10, write5m: 2.5, write1h: 4, read: 0.2)),
         ("sonnet", Price(input: 3, output: 15, write5m: 3.75, write1h: 6, read: 0.3)),
@@ -43,6 +45,14 @@ enum AgentPricing {
     static func price(for model: String) -> Price? {
         let m = model.lowercased()
         return table.first { m.contains($0.0) }?.1
+    }
+
+    /// Haiku 5.5 costa di più nelle richieste con più di 100.000 token in ingresso, cache compresa (gli altri modelli
+    /// hanno un prezzo solo). Conta ogni richiesta per sé.
+    static let longPrompt = 100_000
+    static func longPrice(for model: String) -> Price? {
+        guard model.lowercased().contains("haiku-5-5") else { return price(for: model) }
+        return Price(input: 0.50, output: 2.50, write5m: 0.625, write1h: 1, read: 0.05)
     }
 
     /// Il nome da mostrare: «Fable 5.2», «Opus 5.5», «Sonnet 4.5».
@@ -437,10 +447,12 @@ final class AgentStatsStore: @unchecked Sendable {
         var stats = AgentPeriodStats()
         // Si somma per modello (sono una manciata) e i prezzi si cercano una volta per modello, non per risposta.
         struct Sum { var input = 0, output = 0, write5m = 0, write1h = 0, read = 0 }
-        var sums = [Sum](repeating: Sum(), count: models.count)
+        // Due posti per modello: le richieste normali e quelle lunghe (`AgentPricing.longPrice`).
+        var sums = [Sum](repeating: Sum(), count: models.count * 2)
         for entry in entries.values where entry.day >= first {
-            let m = Int(entry.model)
-            guard m < sums.count else { continue }
+            guard entry.model < models.count else { continue }
+            let prompt = Int(entry.input) + Int(entry.write5m) + Int(entry.write1h) + Int(entry.read)
+            let m = Int(entry.model) * 2 + (prompt > AgentPricing.longPrompt ? 1 : 0)
             sums[m].input += Int(entry.input)
             sums[m].output += Int(entry.output)
             sums[m].write5m += Int(entry.write5m)
@@ -456,12 +468,13 @@ final class AgentStatsStore: @unchecked Sendable {
             stats.cacheWrite += sum.write5m + sum.write1h
             stats.cacheRead += sum.read
             var cost = 0.0
-            if let p = AgentPricing.price(for: models[m]) {
+            let model = models[m / 2]
+            if let p = m % 2 == 0 ? AgentPricing.price(for: model) : AgentPricing.longPrice(for: model) {
                 cost = (Double(sum.input) * p.input + Double(sum.output) * p.output + Double(sum.write5m) * p.write5m
                         + Double(sum.write1h) * p.write1h + Double(sum.read) * p.read) / 1_000_000
             }
             stats.cost += cost
-            let name = AgentPricing.displayName(models[m])
+            let name = AgentPricing.displayName(model)
             byModel[name, default: (0, 0)].cost += cost
             byModel[name, default: (0, 0)].tokens += tokens
         }
