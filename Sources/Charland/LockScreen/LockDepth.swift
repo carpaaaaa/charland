@@ -146,7 +146,10 @@ final class LockDepth {
         let plate = Self.plateRect(size, scale: scale)
         let px = LockDepthMaker.pixels(plate, scale)
         let key = "\(source.key)|\(Int(px.minX)),\(Int(px.minY)),\(Int(px.width)),\(Int(px.height))"
-        if let scene, scene.key == key {
+        // il soggetto serve solo all'effetto profondità: con il solo orologio espandibile niente Vision (tempo e memoria
+        // per un ritaglio che nessuno guarda). Una scena che il soggetto ce l'ha già va bene anche a effetto spento
+        let cut = LockSettings.shared.depthEffect
+        if let scene, scene.key == key, scene.cut || !cut {
             // lo sfondo è tornato quello della scena: un lavoro partito per un altro sfondo non deve arrivare dopo e
             // rimettere la scena sbagliata
             job?.task.cancel(); job = nil
@@ -154,17 +157,19 @@ final class LockDepth {
             if status != ready { status = ready; onChange?() }
             return
         }
-        if let job, job.key == key { return }
+        let jobKey = "\(key)|\(cut)"
+        if let job, job.key == jobKey { return }
         job?.task.cancel()
-        status = .working
+        // effetto acceso su un orologio che c'è già: l'orologio e l'anteprima restano, il soggetto arriva quando è pronto
+        status = scene?.key == key ? .ready : .working
         let task = Task { [weak self] in
             // il lavoro staccato non sente l'annullamento di chi lo aspetta: glielo si passa, così `make` si ferma
             let worker = Task.detached(priority: .utility) {
                 LockDepthMaker.make(url: source.url, key: key, maskKey: source.key, size: size, scale: scale, plateRect: plate,
-                                    subjectRect: LockDepthScene.subjectRect(size, plate: plate))
+                                    subjectRect: LockDepthScene.subjectRect(size, plate: plate), cut: cut)
             }
             let made = await withTaskCancellationHandler { await worker.value } onCancel: { worker.cancel() }
-            guard !Task.isCancelled, let self, self.job?.key == key else { return }
+            guard !Task.isCancelled, let self, self.job?.key == jobKey else { return }
             self.job = nil
             switch made {
             case .success(let scene):
@@ -176,7 +181,7 @@ final class LockDepth {
             }
             self.onChange?()
         }
-        job = (key, task)
+        job = (jobKey, task)
     }
 
     /// Dove sta la toppa: copre l'orologio di macOS (col carattere e il peso scelti, sull'ora più larga) e la data (il
@@ -331,7 +336,7 @@ final class LockDepth {
     /// scendono oltre `limit`.
     func choose(text: String, size: CGSize, limit: CGFloat) -> Choice {
         let s = LockSettings.shared
-        let key = "\(text)|\(size.width)x\(size.height)|\(limit)|\(s.depthEffect)|\(s.clockTall)|\(s.clockAuto)|\(s.clockHeight)|\(scene?.key ?? "")|\(Self.fontIdentity)"
+        let key = "\(text)|\(size.width)x\(size.height)|\(limit)|\(s.depthEffect)|\(s.clockTall)|\(s.clockAuto)|\(s.clockHeight)|\(scene?.key ?? "")|\(scene?.cut ?? false)|\(Self.fontIdentity)"
         if let chosen, chosen.key == key { return chosen.choice }
         let choice = compute(text: text, size: size, limit: limit)
         chosen = (key, choice)
@@ -483,6 +488,8 @@ struct LockDepthScene: @unchecked Sendable {
     /// Il soggetto ritagliato, nella zona dove possono stare le cifre; niente se Vision non trova un soggetto lì.
     let subject: CGImage?
     let subjectRect: CGRect
+    /// Il soggetto è stato cercato (`subject` può mancare lo stesso: Vision non l'ha trovato).
+    let cut: Bool
     /// Il soggetto in celle da `cell` punti (0-255), su tutto lo schermo: serve a misurare quanto copre le cifre.
     let grid: [UInt8]?
     let gridW: Int, gridH: Int
@@ -522,8 +529,8 @@ enum LockDepthMaker {
     }
 
     /// `key` è la scena (sfondo, schermo e toppa), `maskKey` il ritaglio salvato (sfondo e schermo: cambiare carattere
-    /// all'orologio non rifà Vision).
-    nonisolated static func make(url: URL, key: String, maskKey: String, size: CGSize, scale: CGFloat, plateRect: CGRect, subjectRect zoneRect: CGRect) -> Result<LockDepthScene, LockDepth.Status> {
+    /// all'orologio non rifà Vision). Senza `cut` il soggetto non si cerca.
+    nonisolated static func make(url: URL, key: String, maskKey: String, size: CGSize, scale: CGFloat, plateRect: CGRect, subjectRect zoneRect: CGRect, cut: Bool) -> Result<LockDepthScene, LockDepth.Status> {
         guard let source = CGImageSourceCreateWithURL(url as CFURL, nil), CGImageSourceGetCount(source) == 1,
               let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
               let iw = properties[kCGImagePropertyPixelWidth] as? Int, let ih = properties[kCGImagePropertyPixelHeight] as? Int,
@@ -534,7 +541,7 @@ enum LockDepthMaker {
         let pw = Int((size.width * scale).rounded()), ph = Int((size.height * scale).rounded())
         guard pw > 0, ph > 0, let full = fill(image, width: pw, height: ph) else { return .failure(.noPhoto) }
         if Task.isCancelled { return .failure(.working) }
-        let mask = cachedMask(key: maskKey, width: pw, height: ph) ?? cutout(full, key: maskKey)
+        let mask = cut ? cachedMask(key: maskKey, width: pw, height: ph) ?? cutout(full, key: maskKey) : nil
         if Task.isCancelled { return .failure(.working) }
 
         // la toppa, coi bordi sfumati
@@ -555,7 +562,7 @@ enum LockDepthMaker {
         let thumbW = 1280, thumbH = max(1, Int((CGFloat(thumbW) * size.height / size.width).rounded()))
         guard let thumb = resized(full, width: thumbW, height: thumbH) else { return .failure(.noPhoto) }
         if let mask { subjectThumb = masked(resized(full, width: thumbW, height: thumbH), mask: maskImage(mask, width: pw, height: ph), width: thumbW, height: thumbH) }
-        return .success(LockDepthScene(key: key, size: size, scale: scale, plate: plate, plateRect: plateRect, subject: subject, subjectRect: subjectRect,
+        return .success(LockDepthScene(key: key, size: size, scale: scale, plate: plate, plateRect: plateRect, subject: subject, subjectRect: subjectRect, cut: cut,
                                        grid: subject == nil ? nil : grid, gridW: gridW, gridH: gridH, thumb: thumb, subjectThumb: subject == nil ? nil : subjectThumb))
     }
 

@@ -894,7 +894,8 @@ final class LockScreen {
         // posto dello sfondo della scrivania (che resta sotto solo sul blocco vero: qui sotto c'è il fondo finto)
         if let file = env["CHARLAND_BLOCCO_SFONDO"],
            case .success(let scene) = LockDepthMaker.make(url: URL(fileURLWithPath: file), key: "prova-finestra|\(file)", maskKey: "prova-finestra|\(file)", size: model.size, scale: screen.backingScaleFactor, plateRect: LockDepth.plateRect(model.size, scale: screen.backingScaleFactor),
-                                                subjectRect: LockDepthScene.subjectRect(model.size, plate: LockDepth.plateRect(model.size, scale: screen.backingScaleFactor))) {
+                                                subjectRect: LockDepthScene.subjectRect(model.size, plate: LockDepth.plateRect(model.size, scale: screen.backingScaleFactor)),
+                                                cut: LockSettings.shared.depthEffect) {
             LockDepth.shared.use(scene, pinned: true)
         }
         LockDepth.shared.onChange = { [weak self] in self?.updateDepth(grow: true) }

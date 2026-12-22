@@ -21,8 +21,23 @@ if [[ ! -f "$dest/lib/libonnxruntime.dylib" ]]; then
   echo "manca $dest: prima Scripts/scarica-dipendenze.sh" >&2
   exit 1
 fi
+# Toglie dalle due librerie che entrano nell'app i nomi interni delle funzioni (la tabella dei simboli locali): sono più di
+# 10 MB su 32 e non servono a farle girare. Il codice e le funzioni esportate restano gli stessi. Lo strip rompe la
+# firma, quindi si rifirma ad hoc (Xcode poi mette la sua). Già snellite: non le tocca.
+snellisci() {
+  local lib simboli
+  for lib in "$dest/lib/libonnxruntime.dylib" "$dest/lib/libsherpa-onnx-c-api.dylib"; do
+    simboli="$(nm "$lib" 2>/dev/null | awk '$2 == "t"' | wc -l | tr -d ' ')"
+    (( simboli > 0 )) || continue
+    strip -x "$lib" 2>/dev/null
+    codesign --force --sign - "$lib" 2>/dev/null
+    echo "snellita $(basename "$lib"): $(( $(stat -f %z "$lib") / 1000000 )) MB"
+  done
+}
+
 if [[ -f "$dest/MODIFICA" && "$(cat "$dest/MODIFICA")" == "$mark" && "${1:-}" != "di-nuovo" ]]; then
   echo "sherpa-onnx $mark già presente"
+  snellisci
   exit 0
 fi
 
@@ -54,6 +69,7 @@ ninja -C "$build" sherpa-onnx-c-api > "$build/compila.log" 2>&1
 
 cp "$build/lib/libsherpa-onnx-c-api.dylib" "$dest/lib/libsherpa-onnx-c-api.dylib"
 xattr -dr com.apple.quarantine "$dest" 2>/dev/null || true
+snellisci
 echo "$mark" > "$dest/MODIFICA"
 shasum -a 256 "$dest/lib/libsherpa-onnx-c-api.dylib" | awk '{print $1}' > "$dest/SHA256-MODIFICA"
 echo "sherpa-onnx $mark in $dest/lib"

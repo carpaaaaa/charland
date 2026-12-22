@@ -13,6 +13,17 @@ import SwiftUI
 /// - stampa l'altezza scelta, quanto il soggetto copre le cifre e quanto la toppa differisce dallo sfondo sotto.
 @MainActor
 enum LockDepthChecks {
+    /// La memoria di questo processo, adesso e nel momento peggiore, in MB (gli stessi numeri di `footprint`).
+    static func footprint() -> (now: Double, peak: Double) {
+        var info = task_vm_info_data_t()
+        var count = mach_msg_type_number_t(MemoryLayout<task_vm_info_data_t>.size / MemoryLayout<natural_t>.size)
+        let result = withUnsafeMutablePointer(to: &info) {
+            $0.withMemoryRebound(to: integer_t.self, capacity: Int(count)) { task_info(mach_task_self_, task_flavor_t(TASK_VM_INFO), $0, &count) }
+        }
+        guard result == KERN_SUCCESS else { return (0, 0) }
+        return (Double(info.phys_footprint) / 1_048_576, Double(info.ledger_phys_footprint_peak) / 1_048_576)
+    }
+
     static func render(folder: String, wallpaper: String, screen: String?, time: String?, frames: Bool) -> Bool {
         let dir = URL(fileURLWithPath: folder)
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
@@ -22,10 +33,13 @@ enum LockDepthChecks {
         let key = "prova|\(url.path)|\(Date().timeIntervalSince1970)"
         let started = Date()
         guard case .success(let scene) = LockDepthMaker.make(url: url, key: key, maskKey: key, size: size, scale: scale, plateRect: LockDepth.plateRect(size, scale: scale),
-                                                                       subjectRect: LockDepthScene.subjectRect(size, plate: LockDepth.plateRect(size, scale: scale))) else {
+                                                                       subjectRect: LockDepthScene.subjectRect(size, plate: LockDepth.plateRect(size, scale: scale)),
+                                                                       cut: LockSettings.shared.depthEffect) else {
             print("sfondo non leggibile"); return false
         }
         print(String(format: "scena pronta in %.0f ms, soggetto %@", Date().timeIntervalSince(started) * 1000, scene.subject == nil ? "no" : "sì"))
+        let memory = Self.footprint()
+        print(String(format: "memoria: %.0f MB dopo la scena, picco %.0f MB", memory.now, memory.peak))
         let settings = LockSettings.shared
         print(String(format: "impostazioni: profondità %@, espandibile %@, %@", settings.depthEffect ? "sì" : "no", settings.clockTall ? "sì" : "no",
                      settings.clockAuto ? "altezza automatica" : String(format: "a mano al %.0f%%", settings.clockHeight * 100)))
@@ -33,6 +47,22 @@ enum LockDepthChecks {
         let cached = LockDepthMaker.cacheFolder.appendingPathComponent(LockDepthMaker.name(key))
         try? FileManager.default.removeItem(at: cached.appendingPathExtension("png"))
         try? FileManager.default.removeItem(at: cached.appendingPathExtension("vuoto"))
+        // l'effetto acceso su un orologio già pronto: prima la scena senza soggetto, poi la stessa col soggetto. La scelta
+        // (davanti o dietro, e l'altezza) deve rifarsi, non restare quella di prima
+        if settings.depthEffect, case .success(let bare) = LockDepthMaker.make(url: url, key: key, maskKey: key, size: size, scale: scale, plateRect: LockDepth.plateRect(size, scale: scale),
+                                                                               subjectRect: LockDepthScene.subjectRect(size, plate: LockDepth.plateRect(size, scale: scale)), cut: false) {
+            let limit = LockDepth.limit(LockLayout(size: size, notch: .zero), present: false, signs: true)
+            func choose(_ limit: CGFloat) -> LockDepth.Choice { LockDepth.shared.choose(text: time ?? "4:26", size: size, limit: limit) }
+            LockDepth.shared.use(bare)
+            let before = choose(limit)
+            LockDepth.shared.use(scene)
+            let after = choose(limit)
+            _ = choose(limit - 1)   // la memoria tiene una scelta sola: così quella dopo è un conto nuovo
+            let fresh = choose(limit)
+            let same = after.front == fresh.front && after.height == fresh.height
+            print("effetto acceso dopo: \(before.front ? "davanti" : "dietro"), poi \(after.front ? "davanti" : "dietro"), da capo \(fresh.front ? "davanti" : "dietro"): \(same ? "a posto" : "SBAGLIATO")")
+            if !same { return false }
+        }
         LockDepth.shared.use(scene)
         guard let photo = NSImage(contentsOf: url) else { return false }
 
@@ -160,7 +190,7 @@ enum LockDepthChecks {
         let key = "prova|\(url.path)|\(Date().timeIntervalSince1970)"
         let plate = LockDepth.plateRect(size, scale: scale)
         guard case .success(let scene) = LockDepthMaker.make(url: url, key: key, maskKey: key, size: size, scale: scale, plateRect: plate,
-                                                             subjectRect: LockDepthScene.subjectRect(size, plate: plate)),
+                                                             subjectRect: LockDepthScene.subjectRect(size, plate: plate), cut: LockSettings.shared.depthEffect),
               let photo = NSImage(contentsOf: url) else { print("sfondo non leggibile"); exit(1) }
         let cached = LockDepthMaker.cacheFolder.appendingPathComponent(LockDepthMaker.name(key))
         try? FileManager.default.removeItem(at: cached.appendingPathExtension("png"))
@@ -224,7 +254,7 @@ enum LockDepthChecks {
         let key = "prova|\(url.path)|\(Date().timeIntervalSince1970)"
         let plate = LockDepth.plateRect(size, scale: scale)
         guard case .success(let scene) = LockDepthMaker.make(url: url, key: key, maskKey: key, size: size, scale: scale, plateRect: plate,
-                                                             subjectRect: LockDepthScene.subjectRect(size, plate: plate)) else { print("sfondo non leggibile"); exit(1) }
+                                                             subjectRect: LockDepthScene.subjectRect(size, plate: plate), cut: LockSettings.shared.depthEffect) else { print("sfondo non leggibile"); exit(1) }
         let cached = LockDepthMaker.cacheFolder.appendingPathComponent(LockDepthMaker.name(key))
         try? FileManager.default.removeItem(at: cached.appendingPathExtension("png"))
         try? FileManager.default.removeItem(at: cached.appendingPathExtension("vuoto"))

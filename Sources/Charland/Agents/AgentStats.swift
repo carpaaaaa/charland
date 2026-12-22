@@ -374,7 +374,11 @@ final class AgentStatsStore: @unchecked Sendable {
     private func loadCache() {
         guard !loaded else { return }
         loaded = true
-        if loadBinary() { return }
+        if loadBinary() {
+            // Quella di prima, qualche MB, non serve più a nessuno.
+            try? FileManager.default.removeItem(at: Self.legacyURL)
+            return
+        }
         // La prima volta dopo l'aggiornamento: dalla cache in JSON, che poi non serve più a questa versione.
         autoreleasepool {
             guard let data = try? Data(contentsOf: Self.legacyURL), let saved = try? JSONDecoder().decode(Legacy.self, from: data),
